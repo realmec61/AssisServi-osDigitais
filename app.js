@@ -195,15 +195,26 @@
     footerPhone.hidden=!formattedPhone||visualSettings.footerPhoneEnabled===false;
     renderBusinessHours();
     const now=Date.now();
-    // A categoria permanece no menu principal; o período controla os itens e ações,
-    // não a presença do botão de categoria.
-    const visibleCategories=customCategories;
+    // Mostra categorias com itens cadastrados. O Especial do dia precisa
+    // ter pelo menos um item disponível no período programado.
+    const visibleCategories=customCategories.filter(name=>dishes.some(dish=>
+      normalizeCategory(dish.category)===normalizeCategory(name)&&
+      (!isSpecialCategory(name)||isDishAvailable(dish,now))
+    ));
     const categories=['Todos',...new Set(visibleCategories)];
     if(!categories.includes(category)) category='Todos';
     $('#categories').innerHTML=categories.map(item=>`<button class="category-chip ${item===category?'active':''}" data-category="${esc(item)}">${esc(item)}</button>`).join('');
     const query=searchTerm.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
-    const filtered=dishes.filter(dish=>visibleCategories.some(name=>normalizeCategory(name)===normalizeCategory(dish.category))&&(category==='Todos'||normalizeCategory(dish.category)===normalizeCategory(category))&&(!query||[dish.name,dish.category,dish.description,dish.ingredients].some(value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').includes(query))));
-    $('#foodGrid').innerHTML=filtered.length?filtered.map(dish=>{const service=isServiceCategory(dish.category);const phone=String(business.whatsapp||'').replace(/\D/g,'');const number=phone.startsWith('55')?phone:`55${phone}`;const serviceLink=service&&phone.length>=10?`https://wa.me/${number}?text=${encodeURIComponent(`Olá! Tenho interesse no serviço ${dish.name}. Pode me passar mais informações?`)}`:'';return `<article class="food-card ${dish.outOfStock?'out-of-stock':''}" tabindex="0" role="button" data-food="${esc(dish.id)}" aria-label="${dish.outOfStock?'Em falta. ':''}Ver ${esc(dish.name)}"><img class="food-photo" src="${esc(dish.image)}" alt="${esc(dish.name)}" loading="lazy">${dishImages(dish).length>1?`<span class="food-photo-count">${dishImages(dish).length} fotos</span>`:''}<div class="food-info"><span class="food-category">${esc(dish.category)}</span><h3 class="food-name">${esc(dish.name)}</h3>${dish.outOfStock?'<span class="stock-badge">Em falta</span>':''}<div class="food-bottom"><strong class="food-price">${money(dish.price)}</strong>${service?'':'<span class="food-more">＋</span>'}</div>${service?serviceLink?`<a class="primary-button whatsapp-button service-contact" href="${serviceLink}" target="_blank" rel="noopener noreferrer">Perguntar sobre o serviço ↗</a>`:'<span class="service-contact-unavailable">WhatsApp da loja não configurado</span>':''}</div></article>`;}).join(''):`<div class="empty-state"><b>${query?'Nenhum resultado encontrado':'Novidades em breve'}</b>${query?'Tente buscar outro produto ou serviço.':'Ainda não há itens nesta categoria.'}</div>`;
+    const filtered=dishes.filter(dish=>isDishAvailable(dish,now)&&visibleCategories.some(name=>normalizeCategory(name)===normalizeCategory(dish.category))&&(category==='Todos'||normalizeCategory(dish.category)===normalizeCategory(category))&&(!query||[dish.name,dish.category,dish.description,dish.ingredients].some(value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').includes(query))));
+    $('#foodGrid').innerHTML=filtered.length?filtered.map(dish=>{
+      return `<article class="food-card ${dish.outOfStock?'out-of-stock':''}" tabindex="0" role="button" data-food="${esc(dish.id)}" aria-label="${dish.outOfStock?'Em falta. ':''}Ver ${esc(dish.name)}">
+        <img class="food-photo" src="${esc(dish.image)}" alt="${esc(dish.name)}" loading="lazy">
+        ${dishImages(dish).length>1?`<span class="food-photo-count">${dishImages(dish).length} fotos</span>`:''}
+        <div class="food-info"><span class="food-category">${esc(dish.category)}</span><h3 class="food-name">${esc(dish.name)}</h3>
+        ${dish.outOfStock?'<span class="stock-badge">Em falta</span>':''}
+        <div class="food-bottom"><strong class="food-price">${money(dish.price)}</strong><span class="food-more" aria-hidden="true">+</span></div></div>
+      </article>`;
+    }).join(''):`<div class="empty-state"><b>${query?'Nenhum resultado encontrado':'Novidades em breve'}</b>${query?'Tente buscar outro produto ou serviço.':'Ainda não há itens nesta categoria.'}</div>`;
   }
   function scheduleTime(value,isEnd=false){
     if(value instanceof Date)return value.getTime();
@@ -406,9 +417,8 @@
     const dish=dishes.find(item=>item.id===id);
     if(!dish)return;
     if(!isDishAvailable(dish)){toast('Este Especial do dia está fora do período programado.');return;}
-    if(isServiceCategory(dish.category))return;
     const affiliate=isAffiliateCategory(dish.category);
-    if(visualSettings.cartEnabled===false&&!affiliate)return;
+    if(visualSettings.cartEnabled===false&&!affiliate&&!isServiceCategory(dish.category))return;
     if(affiliate){
       const link=String(dish.affiliateUrl||'').trim();
       if(!link){toast('O link deste produto afiliado ainda não foi cadastrado.');return;}
@@ -419,7 +429,7 @@
     selectedDishId=id;
     showDish(id);
   }
-  $('#foodGrid').addEventListener('click',event=>{const contact=event.target.closest('.service-contact');if(contact){const dish=dishes.find(item=>item.id===contact.closest('[data-food]')?.dataset.food);if(dish&&!isDishAvailable(dish)){event.preventDefault();toast('Este Especial do dia está fora do período programado.');}return;}const card=event.target.closest('[data-food]');if(card)activateDish(card.dataset.food);});
+  $('#foodGrid').addEventListener('click',event=>{const card=event.target.closest('[data-food]');if(card)activateDish(card.dataset.food);});
   $('#foodGrid').addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-food]')){event.preventDefault();activateDish(event.target.dataset.food);}});
   $('#dishCategory').addEventListener('change',updateAffiliateField);
   $('#ownerButton').addEventListener('click',()=>{$('#loginError').textContent='';$('#ownerPassword').value='';$('#loginDialog').showModal();setTimeout(()=>$('#ownerPassword').focus(),50);});
@@ -615,7 +625,7 @@
   function updateCategoryScheduleFields(){const active=scheduleCategory.value==='Especial do dia';$('#specialCategoryFields').hidden=!active;const schedule=categorySchedules[scheduleCategory.value]||{};setSplitDateTime('specialCategoryStart',schedule.start);setSplitDateTime('specialCategoryEnd',schedule.end);}
   scheduleCategory.addEventListener('change',updateCategoryScheduleFields);
   $('#saveCategorySchedule').addEventListener('click',()=>{const start=getSplitDateTime('specialCategoryStart');const end=getSplitDateTime('specialCategoryEnd');if(!start||!end){toast('Informe a data e a hora de início e fim.');return;}if(new Date(end)<=new Date(start)){toast('O fim precisa ser posterior ao início.');return;}categorySchedules['Especial do dia']={start,end};localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));render();toast('Período de Especial do dia salvo.');});
-  $('#clearCategorySchedule').addEventListener('click',()=>{delete categorySchedules['Especial do dia'];localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));updateCategoryScheduleFields();render();toast('Período removido; a categoria ficará sempre visível.');});
+  $('#clearCategorySchedule').addEventListener('click',()=>{delete categorySchedules['Especial do dia'];localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));updateCategoryScheduleFields();render();toast('Período removido.');});
   updateCategoryScheduleFields();
   function renderCategoryManager(){categoryTools.querySelector('#categoryManager').innerHTML=customCategories.map(name=>fixedCategories.includes(name)?`<span class="managed-category">${esc(name)} <small>Fixo</small></span>`:`<span class="managed-category">${esc(name)} <button type="button" data-remove-category="${esc(name)}">×</button></span>`).join('');}
   renderCategoryManager();
