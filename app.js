@@ -483,6 +483,10 @@
   apiUrlInput.addEventListener('change',event=>{if(unlockApiUrl.dataset.unlocked!=='true')return;API_URL=event.target.value.trim();localStorage.setItem('saborNordesteApiUrl',API_URL);});
   $('#heroPosition').addEventListener('input',event=>{$('#heroPositionValue').textContent=`${event.target.value}%`;});
   const visualDefaults={page:'#f4ead8',heroText:'#fffaf0',sectionText:'#39231d',productText:'#39231d',footerText:'#765f50',button:'#a83220',backgroundImage:'',opacity:35,bgX:50,bgY:50,bgSize:100,headingFont:'Georgia',bodyFont:'Arial',productFont:'Georgia',specificationsTitle:'Especificações',menuTitle:'Nosso cardápio',menuTitleHidden:false,menuEyebrow:'PIZZAS ARTESANAIS',menuEyebrowHidden:false,heroEyebrowHidden:false,footerSloganHidden:false,cartEnabled:true};
+  visualDefaults.heroTextBorder='#172343';
+  visualDefaults.heroTextBorderWidth=1;
+  visualDefaults.heroTextX=0;
+  visualDefaults.heroTextY=100;
   const defaultHeroImage='https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1200&q=85';
   let visualSettings={...visualDefaults,...read('assisVisualSettings',{})};
   let visualSyncTimer;
@@ -568,10 +572,10 @@
   $('#configForm').addEventListener('submit',async event=>{event.preventDefault();const nextAppName=$('#configInstallAppName').value.trim();if(!nextAppName){toast('Informe o nome do aplicativo.');return;}installAppName=nextAppName;localStorage.setItem('assisInstallAppName',JSON.stringify(installAppName));applyInstallAppName();business={...business,installAppName,ogImage:$('#editOgImage').value.trim()||defaultOgImage,ogTitle:$('#editOgTitle').value.trim(),mapsUrl:$('#editMapsUrl').value.trim()};localStorage.setItem('saborNordesteBusiness',JSON.stringify(business));applyOgPreview(business.ogImage);try{await syncToSheet({action:'saveBusiness',business});toast('Configurações salvas!');}catch(error){console.error('Não foi possível salvar a prévia ao compartilhar:',error);toast('Prévia salva neste aparelho.');}});
   $('.admin-tabs [data-tab="config"]').addEventListener('click',()=>{ fillConfigForm();$('#editOgImage').value=business.ogImage||defaultOgImage;$('#editOgTitle').value=business.ogTitle||'';$('#editMapsUrl').value=business.mapsUrl||'';$('#editHeroImage').value='';$('#visualBackgroundImage').value='';$('#heroPosition').value=business.heroPosition??50;$('#heroPositionValue').textContent=`${$('#heroPosition').value}%`;applyOgPreview($('#editOgImage').value);});
   visualPanel.querySelector('#visualBackgroundImage').closest('label').insertAdjacentHTML('beforebegin','<label>Fonte dos títulos<select id="visualHeadingFont"><option value="Georgia">Georgia (clássica)</option><option value="Arial">Arial (simples)</option><option value="Trebuchet MS">Trebuchet (moderna)</option><option value="Times New Roman">Times New Roman (elegante)</option></select></label><label>Fonte dos textos<select id="visualBodyFont"><option value="Arial">Arial (simples)</option><option value="Georgia">Georgia (clássica)</option><option value="Trebuchet MS">Trebuchet (moderna)</option><option value="Verdana">Verdana (ampla)</option></select></label><label class="wide">Fonte dos nomes dos produtos<select id="visualProductFont"><option value="Georgia">Georgia (clássica)</option><option value="Arial">Arial (simples)</option><option value="Trebuchet MS">Trebuchet (moderna)</option><option value="Times New Roman">Times New Roman (elegante)</option></select></label>');
-  function applyVisualSettings(){const root=document.documentElement;$('#cartLaunch').hidden=visualSettings.cartEnabled===false;root.style.setProperty('--visual-page',visualSettings.page);root.style.setProperty('--visual-hero-text',visualSettings.heroText);root.style.setProperty('--visual-section-text',visualSettings.sectionText);root.style.setProperty('--visual-product-text',visualSettings.productText);root.style.setProperty('--visual-footer-text',visualSettings.footerText);root.style.setProperty('--visual-button',visualSettings.button);root.style.setProperty('--visual-heading-font',`"${visualSettings.headingFont||visualDefaults.headingFont}",serif`);root.style.setProperty('--visual-body-font',`"${visualSettings.bodyFont||visualDefaults.bodyFont}",sans-serif`);root.style.setProperty('--visual-product-font',`"${visualSettings.productFont||visualDefaults.productFont}",serif`);root.style.setProperty('--visual-background',visualSettings.backgroundImage?`url("${visualSettings.backgroundImage}")`:'none');root.style.setProperty('--visual-opacity',String(Number(visualSettings.opacity)/100));root.style.setProperty('--visual-bg-x',`${visualSettings.bgX}%`);root.style.setProperty('--visual-bg-y',`${visualSettings.bgY}%`);root.style.setProperty('--visual-bg-size',`${visualSettings.bgSize}%`);const menuTitleEl=$('.section-heading h2');if(menuTitleEl){menuTitleEl.textContent=String(visualSettings.menuTitle??visualDefaults.menuTitle).trim()||visualDefaults.menuTitle;menuTitleEl.hidden=Boolean(visualSettings.menuTitleHidden);}const menuEyebrowEl=$('.section-heading .eyebrow.dark');if(menuEyebrowEl){menuEyebrowEl.textContent=String(visualSettings.menuEyebrow??visualDefaults.menuEyebrow).trim()||visualDefaults.menuEyebrow;menuEyebrowEl.hidden=Boolean(visualSettings.menuEyebrowHidden);}const title=String(visualSettings.specificationsTitle||visualDefaults.specificationsTitle).trim()||visualDefaults.specificationsTitle;$('#detailIngredients').closest('.ingredients').querySelector('span').textContent=title.toLocaleUpperCase('pt-BR');$('#dishIngredients').closest('label').firstChild.textContent=title;}
+  function applyVisualSettings(){const root=document.documentElement;root.style.setProperty('--visual-hero-text-border',visualSettings.heroTextBorder||visualDefaults.heroTextBorder);root.style.setProperty('--visual-hero-text-border-width',Math.min(6,Math.max(0,Number(visualSettings.heroTextBorderWidth??1)))+'px');root.style.setProperty('--hero-text-x',String(Math.min(100,Math.max(0,Number(visualSettings.heroTextX??0)))/100));root.style.setProperty('--hero-text-y',String(Math.min(100,Math.max(0,Number(visualSettings.heroTextY??100)))/100));$('#cartLaunch').hidden=visualSettings.cartEnabled===false;root.style.setProperty('--visual-page',visualSettings.page);root.style.setProperty('--visual-hero-text',visualSettings.heroText);root.style.setProperty('--visual-section-text',visualSettings.sectionText);root.style.setProperty('--visual-product-text',visualSettings.productText);root.style.setProperty('--visual-footer-text',visualSettings.footerText);root.style.setProperty('--visual-button',visualSettings.button);root.style.setProperty('--visual-heading-font',`"${visualSettings.headingFont||visualDefaults.headingFont}",serif`);root.style.setProperty('--visual-body-font',`"${visualSettings.bodyFont||visualDefaults.bodyFont}",sans-serif`);root.style.setProperty('--visual-product-font',`"${visualSettings.productFont||visualDefaults.productFont}",serif`);root.style.setProperty('--visual-background',visualSettings.backgroundImage?`url("${visualSettings.backgroundImage}")`:'none');root.style.setProperty('--visual-opacity',String(Number(visualSettings.opacity)/100));root.style.setProperty('--visual-bg-x',`${visualSettings.bgX}%`);root.style.setProperty('--visual-bg-y',`${visualSettings.bgY}%`);root.style.setProperty('--visual-bg-size',`${visualSettings.bgSize}%`);const menuTitleEl=$('.section-heading h2');if(menuTitleEl){menuTitleEl.textContent=String(visualSettings.menuTitle??visualDefaults.menuTitle).trim()||visualDefaults.menuTitle;menuTitleEl.hidden=Boolean(visualSettings.menuTitleHidden);}const menuEyebrowEl=$('.section-heading .eyebrow.dark');if(menuEyebrowEl){menuEyebrowEl.textContent=String(visualSettings.menuEyebrow??visualDefaults.menuEyebrow).trim()||visualDefaults.menuEyebrow;menuEyebrowEl.hidden=Boolean(visualSettings.menuEyebrowHidden);}const title=String(visualSettings.specificationsTitle||visualDefaults.specificationsTitle).trim()||visualDefaults.specificationsTitle;$('#detailIngredients').closest('.ingredients').querySelector('span').textContent=title.toLocaleUpperCase('pt-BR');$('#dishIngredients').closest('label').firstChild.textContent=title;}
   function applyFooterSloganSetting(){const slogan=$('#footerSlogan');if(slogan)slogan.hidden=Boolean(visualSettings.footerSloganHidden);const heroEyebrow=$('.hero .eyebrow');if(heroEyebrow)heroEyebrow.hidden=Boolean(visualSettings.heroEyebrowHidden);}
   function updateVisualPreview(){applyVisualSettings();applyFooterSloganSetting();}
-  function fillVisualForm(){for(const [id,key] of [['visualPageColor','page'],['visualHeroText','heroText'],['visualSectionText','sectionText'],['visualProductText','productText'],['visualFooterText','footerText'],['visualButtonColor','button']]){const input=$(`#${id}`);input.value=visualSettings[key];input.style.backgroundColor=visualSettings[key];}$('#visualCartEnabled').checked=visualSettings.cartEnabled!==false;$('#visualBackgroundOpacity').value=visualSettings.opacity;$('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;$('#visualBackgroundImage').value='';updateVisualPreview();}
+  function fillVisualForm(){fillHeroTextPositions();fillHeroBorderWidth();const border=$('#heroTextBorder');border.value=visualSettings.heroTextBorder||visualDefaults.heroTextBorder;border.style.backgroundColor=border.value;for(const [id,key] of [['visualPageColor','page'],['visualHeroText','heroText'],['visualSectionText','sectionText'],['visualProductText','productText'],['visualFooterText','footerText'],['visualButtonColor','button']]){const input=$(`#${id}`);input.value=visualSettings[key];input.style.backgroundColor=visualSettings[key];}$('#visualCartEnabled').checked=visualSettings.cartEnabled!==false;$('#visualBackgroundOpacity').value=visualSettings.opacity;$('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;$('#visualBackgroundImage').value='';updateVisualPreview();}
   fillConfigForm();
   $('#configPageColor').addEventListener('input',event=>{event.target.style.backgroundColor=event.target.value;});
   const pageColorOptions=[['Creme','#f4ead8'],['Areia','#e9dfca'],['Baunilha','#fff4dc'],['Pêssego','#f7dfd0'],['Rosa claro','#f4dfe3'],['Lavanda','#e8e0f2'],['Azul céu','#dcebf3'],['Azul petróleo','#d6e5e3'],['Menta','#dcebdd'],['Sálvia','#dfe5d5'],['Verde oliva','#e7e5cf'],['Cinza claro','#e8e8e5'],['Carvão','#343a3d'],['Vinho','#4a2632']];
@@ -603,6 +607,72 @@
     $('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;
     updateVisualPreview(); persistVisualSettings();
   }));
+  const heroTextLabel=$('#visualHeroText').closest('label');
+  heroImageLabel.after(heroTextLabel);
+  const heroTextBorderLabel=document.createElement('label');
+  heroTextBorderLabel.textContent='Cor da borda dos textos do topo';
+  const heroTextBorderInput=document.createElement('input');
+  heroTextBorderInput.type='color';
+  heroTextBorderInput.id='heroTextBorder';
+  heroTextBorderLabel.append(heroTextBorderInput);
+  heroTextLabel.after(heroTextBorderLabel);
+  heroTextBorderInput.value=visualSettings.heroTextBorder||visualDefaults.heroTextBorder;
+  heroTextBorderInput.style.backgroundColor=heroTextBorderInput.value;
+  heroTextBorderInput.addEventListener('input',()=>{
+    visualSettings.heroTextBorder=heroTextBorderInput.value;
+    heroTextBorderInput.style.backgroundColor=heroTextBorderInput.value;
+    updateVisualPreview();
+    persistVisualSettings();
+  });
+  const heroBorderWidthLabel=document.createElement('label');
+  heroBorderWidthLabel.className='hero-position-control wide';
+  heroBorderWidthLabel.innerHTML='Espessura da borda dos textos do topo <span class="position-labels"><span>0 px</span><span id="heroBorderWidthValue"></span><span>6 px</span></span><input id="heroBorderWidth" type="range" min="0" max="6" step="0.5"><small>Em 0 px a borda fica invisível.</small>';
+  heroTextBorderLabel.after(heroBorderWidthLabel);
+  const heroBorderWidthInput=$('#heroBorderWidth');
+  function fillHeroBorderWidth(){
+    const width=Math.min(6,Math.max(0,Number(visualSettings.heroTextBorderWidth??visualDefaults.heroTextBorderWidth)));
+    heroBorderWidthInput.value=String(width);
+    $('#heroBorderWidthValue').textContent=`${width} px`;
+  }
+  fillHeroBorderWidth();
+  heroBorderWidthInput.addEventListener('input',()=>{
+    visualSettings.heroTextBorderWidth=Number(heroBorderWidthInput.value);
+    $('#heroBorderWidthValue').textContent=`${heroBorderWidthInput.value} px`;
+    updateVisualPreview();
+    persistVisualSettings();
+  });
+  const heroTextPositionControls=document.createElement('div');
+  heroTextPositionControls.className='wide';
+  heroBorderWidthLabel.after(heroTextPositionControls);
+  for(const [key,title,start,end] of [
+    ['heroTextX','Posição horizontal dos textos','Esquerda','Direita'],
+    ['heroTextY','Posição vertical dos textos','Topo','Base']
+  ]){
+    const label=document.createElement('label');
+    label.className='hero-position-control wide';
+    label.innerHTML=`${title} <span class="position-labels"><span>${start}</span><span class="text-position-value"></span><span>${end}</span></span><input type="range" min="0" max="100" step="1">`;
+    heroTextPositionControls.append(label);
+    const input=label.querySelector('input');
+    const value=label.querySelector('.text-position-value');
+    input.dataset.positionKey=key;
+    const width=Math.min(100,Math.max(0,Number(visualSettings[key]??visualDefaults[key])));
+    input.value=String(width);
+    value.textContent=`${width}%`;
+    input.addEventListener('input',()=>{
+      visualSettings[key]=Number(input.value);
+      value.textContent=`${input.value}%`;
+      updateVisualPreview();
+      persistVisualSettings();
+    });
+  }
+  function fillHeroTextPositions(){
+    heroTextPositionControls.querySelectorAll('input').forEach(input=>{
+      const key=input.dataset.positionKey;
+      const value=Math.min(100,Math.max(0,Number(visualSettings[key]??visualDefaults[key])));
+      input.value=String(value);
+      input.closest('label').querySelector('.text-position-value').textContent=`${value}%`;
+    });
+  }
   applyVisualSettings();applyFooterSloganSetting();fillVisualForm();
   $('#visualCartEnabled').addEventListener('change',event=>{visualSettings.cartEnabled=event.target.checked;persistVisualSettings(true);applyVisualSettings();});
   $('#visualBackgroundOpacity').addEventListener('input',event=>{visualSettings.opacity=Number(event.target.value);$('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;updateVisualPreview();persistVisualSettings();});

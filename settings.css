@@ -5,6 +5,15 @@
 .hero-position-control input[type=range]{padding:0;accent-color:#273d30;cursor:pointer}
 .hero::before{content:"";position:absolute;inset:0;pointer-events:none;background-color:inherit;opacity:var(--hero-transparency,0)}
 .hero-position-control.wide{grid-column:1/-1}
+.hero .brand,.hero .hero-stamp{-webkit-text-stroke:var(--visual-hero-text-border-width,1px) var(--visual-hero-text-border,#172343);paint-order:stroke fill}
+.hero .brand{
+  position:absolute;
+  left:calc(20px + (100% - 40px) * var(--hero-text-x,0));
+  top:calc(20px + (100% - 40px) * var(--hero-text-y,1));
+  transform:translate(calc(-100% * var(--hero-text-x,0)),calc(-100% * var(--hero-text-y,1)));
+  width:max-content;
+  max-width:min(420px,calc(100% - 40px));
+}
 .hero.has-custom-image .brand,.hero.has-custom-image .hero-stamp,.hero.has-custom-image .owner-button{text-shadow:0 2px 8px #000c}
 .hero.has-custom-image .owner-button{background:#14231d99}
 .open-badge.closed{background:#f6e9e4;color:#9b4e36}
