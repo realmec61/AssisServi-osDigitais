@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a83220">
+  <!-- Pré-visualização para WhatsApp e Redes Sociais -->
+  <meta property="og:title" content="Assis Serviços Digitais">
+  <meta property="og:description" content="Serviços digitais. Faça seu pedido online!">
+  <meta property="og:image" content="https://realmec61.github.io/AssisServi-osDigitais/capa-whatsapp.jpg">
+  <meta property="og:image:secure_url" content="https://realmec61.github.io/AssisServi-osDigitais/capa-whatsapp.jpg">
+  <meta property="og:image:alt" content="Assis Serviços Digitais">
+  <meta property="og:url" content="https://realmec61.github.io/AssisServi-osDigitais/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Assis Digital">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon.ico">
+  <title>Lanchonete Sabor do Nordeste | Pizzaria</title>
+  <link rel="icon" href="icon.ico" sizes="any">
+  <link rel="preconnect" href="https://images.unsplash.com">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="settings.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="menu-shell">
+    <header class="hero">
+      <div class="hero-shade"></div>
+      <button class="owner-button" id="ownerButton" aria-label="Acesso do proprietário" title="Acesso do proprietário">♙</button>
+      <div class="brand">
+        <span class="eyebrow"><i></i> TRADIÇÃO EM CADA FATIA</span>
+        <h1 id="businessName">LANCHONETE<br><em>SABOR DO NORDESTE</em></h1>
+        <p>Pizzas artesanais com sabor e tradição nordestina.</p>
+      </div>
+    </header>
+
+    <section class="menu-content">
+      <aside class="install-prompt" id="installPrompt" role="dialog" aria-modal="true" aria-labelledby="installPromptTitle" hidden>
+        <span class="install-prompt-icon" aria-hidden="true">↓</span>
+        <div><strong id="installPromptTitle">Instale o aplicativo</strong><span>Toque em Instalar para adicionar nossa vitrine à tela inicial do seu celular.</span></div>
+        <button id="installApp" type="button">Instalar</button>
+        <button id="dismissInstall" class="install-dismiss" type="button" aria-label="Fechar aviso">×</button>
+      </aside>
+      <div class="section-heading">
+        <div><span class="eyebrow dark">PIZZAS ARTESANAIS</span><h2>Nosso cardápio</h2></div>
+        <span class="open-badge" id="openBadge"><i></i> Horário não informado</span>
+      </div>
+      <p class="menu-tip">Toque em uma opção para conhecer os detalhes e adicionar ao seu pedido.</p>
+      <button class="cart-launch" id="cartLaunch" type="button" aria-label="Abrir pedido">🛒 Meu pedido <span id="cartCount">0</span></button>
+      <div class="search-box"><span aria-hidden="true">⌕</span><input id="dishSearch" type="search" placeholder="Buscar produto ou serviço..." autocomplete="off" aria-label="Buscar produtos e serviços"><button id="voiceSearch" class="voice-search" type="button" aria-label="Buscar por voz" title="Buscar por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"></path></svg></button></div>
+      <p id="voiceStatus" class="voice-status" aria-live="polite" hidden></p>
+      <div class="categories" id="categories" aria-label="Categorias"></div>
+      <div class="food-grid" id="foodGrid" aria-live="polite"></div>
+      <footer><span>✦</span> <span id="footerSlogan">Sua ideia impressa com capricho</span><p id="businessAddress" hidden></p></footer>
+    </section>
+  </main>
+
+  <dialog id="foodDialog" class="dialog food-dialog"><button class="close-button" data-close aria-label="Fechar">×</button><div class="detail-gallery"><img id="detailImage" class="detail-image" alt=""><button id="detailPrevious" class="gallery-arrow previous" type="button" aria-label="Foto anterior">‹</button><button id="detailNext" class="gallery-arrow next" type="button" aria-label="Próxima foto">›</button><span id="detailImageCount" class="gallery-count" aria-live="polite"></span></div><div class="dialog-body"><span class="eyebrow dark" id="detailCategory"></span><h2 id="detailName"></h2><p id="detailDescription"></p><div class="ingredients"><span>ESPECIFICAÇÕES</span><p id="detailIngredients"></p></div><strong id="detailPrice" class="detail-price"></strong><button id="addToCart" class="primary-button cart-add" type="button">Adicionar à solicitação <span>＋</span></button><a id="whatsappOrder" hidden></a></div></dialog>
+  <dialog id="cartDialog" class="dialog cart-dialog"><button class="close-button" data-close aria-label="Fechar">×</button><div class="dialog-body"><span class="eyebrow dark">SUA SOLICITAÇÃO</span><h2>Itens selecionados</h2><label id="orderModeLabel">Como prefere receber?<select id="orderMode"><option value="delivery">Receber no endereço</option><option value="pickup">Retirar na loja</option></select></label><div id="cartItems" class="cart-items"></div><div class="cart-total"><span>Subtotal</span><strong id="cartSubtotal">R$ 0,00</strong></div><div class="cart-total" id="deliveryRow"><span>Entrega</span><strong id="cartDelivery">A combinar</strong></div><div class="cart-total"><span>Total</span><strong id="cartTotal">R$ 0,00</strong></div><a id="checkoutWhatsapp" class="primary-button whatsapp-button" target="_blank" rel="noopener" hidden>Solicitar pelo WhatsApp <span>↗</span></a><p id="cartHint" class="cart-hint"></p></div></dialog>
+
+  <dialog id="loginDialog" class="dialog small-dialog"><button class="close-button" data-close aria-label="Fechar">×</button><div class="dialog-body"><span class="eyebrow dark">ÁREA RESTRITA</span><h2>Acesso do proprietário</h2><p>Digite sua senha para gerenciar a vitrine de produtos e serviços.</p><form id="loginForm"><label for="ownerPassword">Senha de acesso</label><input id="ownerPassword" type="password" autocomplete="current-password" required><p class="form-error" id="loginError" role="alert"></p><button class="primary-button">Entrar <span>→</span></button></form></div></dialog>
+
+  <dialog id="installHelpDialog" class="dialog small-dialog"><button class="close-button" data-close aria-label="Fechar">×</button><div class="dialog-body"><span class="eyebrow dark">SERVIÇOS NO CELULAR</span><h2>Instale o aplicativo</h2><p id="installHelpText">No menu do navegador, toque em “Adicionar à tela inicial” para guardar a vitrine como aplicativo.</p><button id="installHelpClose" class="primary-button" type="button">Entendi</button></div></dialog>
+
+  <dialog id="adminDialog" class="dialog admin-dialog"><button class="close-button" data-close aria-label="Fechar">×</button><div class="dialog-body"><span class="eyebrow dark">PAINEL DO PROPRIETÁRIO</span><h2>Gerenciamento</h2><div class="admin-tabs"><button class="tab active" data-tab="dishes">Vitrine</button><button class="tab" data-tab="identity">Identidade</button><button class="tab" data-tab="hours">Horário</button><button class="tab" data-tab="visual">Visual</button><button class="tab" data-tab="security">Senha</button></div>
+    <section class="admin-panel" id="panel-dishes"><form id="dishForm" class="dish-form"><input id="dishId" type="hidden"><div class="form-grid"><label>Nome do produto ou serviço<input id="dishName" required maxlength="50" placeholder="Ex.: Cartão de visita"></label><label>Preço (R$)<input id="dishPrice" required type="number" min="0.01" step="0.01" placeholder="45,00"></label><label>Categoria<select id="dishCategory" required><option value="" disabled selected>Crie uma categoria primeiro</option></select></label><label id="affiliateUrlField" class="wide" hidden>Link de afiliado<input id="dishAffiliateUrl" type="url" inputmode="url" placeholder="https://..." autocomplete="url"><small>Ao tocar neste item na vitrine, o cliente será direcionado para este endereço.</small></label><label class="wide">Fotos do produto ou serviço<input id="dishGalleryInput" class="photo-file-input" type="file" accept="image/*" multiple><input id="dishCameraInput" class="photo-file-input" type="file" accept="image/*" capture="environment"><span class="photo-picker-actions"><button type="button" class="text-button" id="chooseGallery">Escolher da galeria</button><button type="button" class="text-button" id="takePhoto">Tirar foto</button></span><small>Escolha até 5 fotos. Você pode adicionar fotos da galeria e da câmera; a primeira será a foto principal.</small></label><div id="dishPhotoPreview" class="dish-photo-preview wide" aria-live="polite"></div><label class="wide">Descrição<textarea id="dishDescription" rows="2" placeholder="Apresente o produto ou serviço"></textarea></label><label class="wide">Especificações<textarea id="dishIngredients" rows="2" required placeholder="Material, formato, quantidade ou acabamento"></textarea></label></div><div class="form-actions"><button type="button" class="text-button" id="cancelEdit" hidden>Cancelar edição</button><button class="primary-button" id="saveDish">Adicionar produto <span>＋</span></button></div></form><div class="admin-list" id="adminList"></div></section>
+    <section class="admin-panel" id="panel-identity" hidden><form id="identityForm"><label>Nome do negócio<input id="editBusinessName" maxlength="45" required></label><label>Frase de apresentação<input id="editTagline" maxlength="90" required></label><label>Endereço da loja<input id="editAddress" maxlength="180" autocomplete="street-address" placeholder="Rua, número, bairro e cidade"><small>O endereço será exibido no rodapé da vitrine.</small></label><label>Imagem do topo<input id="editHeroImage" type="file" accept="image/*"><small>Escolha uma foto da galeria do seu celular. A imagem fica salva neste aparelho.</small></label><label>Ajustar foto para cima ou para baixo<input id="heroPosition" type="range" min="0" max="100" value="50"><small>Arraste para escolher a posição da imagem.</small></label><button type="button" id="removeHeroImage" class="text-button">Usar imagem original</button><label>WhatsApp para receber solicitações<input id="editWhatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(11) 99999-9999"><small>Informe o DDD e o número. Ex.: (11) 99999-9999.</small></label><label>Taxa de entrega (R$)<input id="editDeliveryFee" type="number" min="0" step="0.01" required></label><button class="primary-button">Salvar configurações <span>✓</span></button></form></section>
+    <section class="admin-panel" id="panel-hours" hidden><form id="hoursForm"><label>Horário de abertura<input id="editOpenTime" type="time" required></label><label>Horário de fechamento<input id="editCloseTime" type="time" required></label><small>Este horário vale todos os dias, exceto nas datas especiais abaixo.</small><div class="special-hours"><h3>Horários para datas especiais</h3><p>Cadastre feriados ou outras datas com funcionamento diferente.</p><div class="special-hours-form"><label>Data<input id="specialDate" type="date"></label><label>Abertura<input id="specialOpen" type="time"></label><label>Fechamento<input id="specialClose" type="time"></label><button type="button" id="addSpecialHours" class="text-button">Adicionar horário</button></div><div id="specialHoursList" class="special-hours-list"></div></div><button class="primary-button">Salvar horário <span>✓</span></button></form></section>
+    <section class="admin-panel" id="panel-security" hidden><form id="passwordForm"><p>Escolha uma senha nova para a área do proprietário.</p><label>Senha atual<input id="currentPassword" type="password" required></label><label>Nova senha (mínimo 4 caracteres)<input id="newPassword" type="password" minlength="4" required></label><label>Confirme a nova senha<input id="confirmPassword" type="password" minlength="4" required></label><p class="form-error" id="passwordError" role="alert"></p><button class="primary-button">Alterar senha <span>✓</span></button></form></section>
+  </div></dialog>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

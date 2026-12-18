@@ -1,0 +1,88 @@
+const CHUNK_SIZE = 45000;
+
+function getOrCreateSheet(ss, name) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  return sheet;
+}
+
+function writeChunkedData(sheet, jsonString) {
+  sheet.clearContents();
+  if (!jsonString) return;
+  const rows = [];
+  for (let i = 0; i < jsonString.length; i += CHUNK_SIZE) {
+    rows.push([jsonString.slice(i, i + CHUNK_SIZE)]);
+  }
+  sheet.getRange(1, 1, rows.length, 1).setValues(rows);
+}
+
+function readChunkedData(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow === 0) return null;
+  const values = sheet.getRange(1, 1, lastRow, 1).getValues();
+  return values.map(row => row[0]).join('');
+}
+
+function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const dishSheet = getOrCreateSheet(ss, 'Pratos');
+  const configSheet = getOrCreateSheet(ss, 'Configuracoes');
+
+  const dishRaw = readChunkedData(dishSheet);
+  const configRaw = readChunkedData(configSheet);
+
+  if (!dishRaw && !configRaw) {
+    return ContentService.createTextOutput(
+      JSON.stringify({ initialized: false })
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({
+    initialized: true,
+    dishes: dishRaw ? JSON.parse(dishRaw) : null,
+    business: configRaw ? JSON.parse(configRaw) : null
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    // Lê tanto envio direto (postData) quanto formulário (parameter)
+    const raw = (e && e.postData && e.postData.contents) 
+                  ? e.postData.contents 
+                  : (e && e.parameter ? e.parameter.payload : null);
+
+    if (!raw) {
+      return ContentService.createTextOutput(JSON.stringify({ status: 'vazio' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const payload = JSON.parse(raw);
+
+    if (payload.action === 'saveDishes' && payload.dishes) {
+      writeChunkedData(getOrCreateSheet(ss, 'Pratos'), JSON.stringify(payload.dishes));
+    }
+
+    if (payload.action === 'saveBusiness' && payload.business) {
+      writeChunkedData(getOrCreateSheet(ss, 'Configuracoes'), JSON.stringify(payload.business));
+    }
+
+    if (payload.action === 'saveAppName' && typeof payload.appName === 'string') {
+      const configSheet = getOrCreateSheet(ss, 'Configuracoes');
+      const current = readChunkedData(configSheet);
+      const config = current ? JSON.parse(current) : {};
+      config.installAppName = payload.appName.trim();
+      writeChunkedData(configSheet, JSON.stringify(config));
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'erro', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}

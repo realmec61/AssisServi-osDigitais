@@ -1,0 +1,685 @@
+(() => {
+  'use strict';
+  // URL publicada do Google Apps Script. Vazio até ser fornecido um endpoint válido.
+    const FIXED_API_URL = 'https://script.google.com/macros/s/AKfycbwuyYu58uYtpGmS1olPgc2xro124FHcs6wtS1RaMjLXTX5r11uO2Wxu93qUOiTIR8VEmg/exec';
+  localStorage.setItem('saborNordesteApiUrl', FIXED_API_URL);
+  let API_URL = FIXED_API_URL;
+  const PHOTO = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=700&q=82`;
+  const initialDishes = [
+    {id:'pizza-marguerita',name:'Pizza Marguerita',category:'Pizzas clássicas',price:42,description:'Clássica combinação de molho artesanal, queijo derretido e manjericão fresco.',ingredients:'Massa de fermentação lenta, molho de tomate, muçarela, tomate e manjericão. Tamanho grande, 8 fatias.',image:PHOTO('photo-1579751626657-72bc17010498')},
+    {id:'pizza-calabresa',name:'Pizza de Calabresa',category:'Pizzas clássicas',price:46,description:'Calabresa acebolada e muçarela sobre massa leve e crocante.',ingredients:'Molho de tomate, muçarela, calabresa fatiada, cebola e orégano. Tamanho grande, 8 fatias.',image:PHOTO('photo-1571407970349-bc81e7e96d47')},
+    {id:'pizza-frango-catupiry',name:'Frango com Catupiry',category:'Pizzas especiais',price:52,description:'Frango temperado e requeijão cremoso em uma das favoritas da casa.',ingredients:'Molho de tomate, muçarela, frango desfiado, requeijão cremoso e orégano. Tamanho grande, 8 fatias.',image:PHOTO('photo-1593560708920-61dd98c46a4e')},
+    {id:'pizza-sabor-nordeste',name:'Sabor do Nordeste',category:'Pizzas especiais',price:58,description:'Receita especial da casa com sabores marcantes e ingredientes selecionados.',ingredients:'Carne de sol desfiada, queijo coalho, cebola roxa, toque de manteiga de garrafa e orégano. Tamanho grande, 8 fatias.',image:PHOTO('photo-1513104890138-7c749659a591')},
+    {id:'pizza-quatro-queijos',name:'Quatro Queijos',category:'Pizzas especiais',price:54,description:'Mistura cremosa de queijos sobre molho artesanal e massa dourada.',ingredients:'Muçarela, provolone, parmesão, requeijão cremoso e orégano. Tamanho grande, 8 fatias.',image:PHOTO('photo-1574071318508-1cdbab80d002')},
+    {id:'pizza-portuguesa',name:'Pizza Portuguesa',category:'Pizzas clássicas',price:49,description:'Combinação farta, saborosa e perfeita para compartilhar.',ingredients:'Molho de tomate, muçarela, presunto, ovo, cebola, azeitona e orégano. Tamanho grande, 8 fatias.',image:PHOTO('photo-1579751626657-72bc17010498')},
+    {id:'pizza-chocolate',name:'Pizza de Chocolate',category:'Pizzas doces',price:44,description:'Final doce para dividir: chocolate cremoso servido quentinho.',ingredients:'Massa assada, chocolate ao leite e granulado. Tamanho grande, 8 fatias.',image:PHOTO('photo-1579751626657-72bc17010498')},
+    {id:'refrigerante',name:'Refrigerante 2 litros',category:'Bebidas',price:12,description:'Bebida gelada para acompanhar sua pizza favorita.',ingredients:'Garrafa de 2 litros. Consulte os sabores disponíveis no atendimento.',image:PHOTO('photo-1544145945-f90425340c7e')},
+  ];
+  const $ = (selector) => document.querySelector(selector);
+  let selectedDishPhotos=[];
+  let removedDishPhotoIndexes=new Set();
+  $('#chooseGallery').addEventListener('click',()=>$('#dishGalleryInput').click());
+  $('#takePhoto').addEventListener('click',()=>$('#dishCameraInput').click());
+  const read = (key, fallback) => { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch (error) { console.error('Falha ao ler dados salvos:', error); return fallback; } };
+  let dishes = read('saborNordesteDishes', initialDishes);
+  // A chave nova elimina categorias antigas predefinidas sem apagar as criadas daqui em diante.
+  let customCategories = read('saborNordesteCategoriesV2', []);
+  const fixedCategories = ['Serviços', 'Afiliado', 'Produtos', 'Especial do dia'];
+  let categorySchedules = read('saborNordesteCategorySchedules', {});
+  // Migra o nome anterior para a categoria fixa atual, preservando os itens cadastrados.
+  customCategories = customCategories.filter(name => String(name).trim().toLocaleLowerCase('pt-BR') !== 'produto');
+  dishes.forEach(dish => {
+    if (String(dish.category || '').trim().toLocaleLowerCase('pt-BR') === 'produto') dish.category = 'Produtos';
+  });
+  fixedCategories.forEach(name => {
+    if (!customCategories.some(item => String(item).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR') === name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR'))) customCategories.push(name);
+  });
+  localStorage.setItem('saborNordesteCategoriesV2', JSON.stringify(customCategories));
+  let business = {...{name:'LANCHONETE SABOR DO NORDESTE',tagline:'Pizzas artesanais com sabor e tradição nordestina.',address:'',whatsapp:'',openTime:'',closeTime:'',deliveryFee:null,specialHours:[]},...read('saborNordesteBusiness', {})};
+  const publicPageUrl = new URL(location.href);
+  publicPageUrl.hash = '';
+  const publicPageLink = publicPageUrl.href;
+  const defaultOgImage = new URL('capa-whatsapp.jpg', publicPageLink).href;
+  const legacyOgControls=document.createElement('div');legacyOgControls.className='og-settings';legacyOgControls.innerHTML='<h3>Prévia do link de divulgação</h3><p>Veja a imagem e o título usados ao compartilhar o link.</p><label>Endereço da imagem da prévia<input id="editOgImage" type="url" placeholder="https://..."></label><label>Título da prévia pública<input id="editOgTitle" maxlength="90" placeholder="Nome exibido ao compartilhar"></label><div class="og-preview"><img id="ogImagePreview" alt="Imagem da prévia de divulgação"><span id="ogPreviewEmpty" hidden>Imagem indisponível</span><b id="ogTitlePreview"></b></div>';$('#identityForm').append(legacyOgControls);
+  $('#editOgImage').value=business.ogImage||defaultOgImage;$('#editOgTitle').value=business.ogTitle||'';
+  function applyOgPreview(imageUrl = business.ogImage || defaultOgImage) {
+    const normalized = String(imageUrl || '').trim();
+    const imageMeta = document.querySelector('meta[property="og:image"]');
+    const secureMeta = document.querySelector('meta[property="og:image:secure_url"]');
+    const titleMeta = document.querySelector('meta[property="og:title"]');
+    const descriptionMeta = document.querySelector('meta[property="og:description"]');
+    const title = business.ogTitle || business.name || 'Assis Serviços Digitais';
+    const description = business.tagline || 'Serviços digitais. Faça seu pedido online!';
+    if (imageMeta) imageMeta.content = normalized;
+    if (secureMeta) secureMeta.content = normalized;
+    if (titleMeta) titleMeta.content = title;
+    if (descriptionMeta) descriptionMeta.content = description;
+    const preview = $('#ogImagePreview');
+    const empty = $('#ogPreviewEmpty');
+    const titlePreview = $('#ogTitlePreview');
+    if (preview && empty && titlePreview) {
+      preview.hidden = !normalized;
+      preview.src = normalized;
+      empty.hidden = Boolean(normalized);
+      titlePreview.textContent = title;
+    }
+  }
+  applyOgPreview();
+  if (business.name === 'ASSIS SERVIÇOS DIGITAIS') business.name = 'LANCHONETE SABOR DO NORDESTE';
+  if (business.tagline.startsWith('Impressão, criatividade')) business.tagline = 'Pizzas artesanais com sabor e tradição nordestina.';
+  let ownerPassword = localStorage.getItem('saborNordesteOwnerPassword') || '1410';
+  const configPassword = 'A5515';
+  let category = 'Todos';
+  let searchTerm = '';
+  let cart = [];
+  let selectedDishId = null;
+  let toastTimer;
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let speechRecognition = null;
+  let pendingInstallPrompt = null;
+  const installPrompt = $('#installPrompt');
+  let installAppName = String(business.installAppName || read('assisInstallAppName', 'Sabor do Nordeste')).trim() || 'Sabor do Nordeste';
+  let hideInstallPrompt = Boolean(read('assisHideInstallPrompt', false));
+  function applyInstallAppName() {
+    const title = installAppName;
+    installPrompt.querySelector('#installPromptTitle').textContent = `Instale ${title}`;
+    installPrompt.querySelector('span:not(.install-prompt-icon)').textContent = `Instale ${title} e acompanhe as novidades da vitrine.`;
+    $('#installHelpDialog h2').textContent = `Instale ${title}`;
+    document.querySelector('meta[name="apple-mobile-web-app-title"]').content = title.slice(0, 15);
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    const appUrl = new URL('./', location.href).href;
+    const manifest = {id:appUrl,name:title,short_name:title.slice(0,12),description:`Acesse ${title} no seu celular.`,lang:'pt-BR',start_url:appUrl,scope:appUrl,display:'standalone',background_color:'#fff8ed',theme_color:'#a83220',icons:[{src:new URL('icon.ico', appUrl).href,sizes:'16x16 32x32 48x48',type:'image/x-icon',purpose:'any maskable'}]};
+    manifestLink.href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`;
+  }
+  applyInstallAppName();
+  const installHelpDialog = $('#installHelpDialog');
+  const isInstalledApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (!isInstalledApp && !hideInstallPrompt) installPrompt.hidden = false;
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    pendingInstallPrompt = event;
+  });
+  window.addEventListener('appinstalled', () => {
+    pendingInstallPrompt = null;
+    installPrompt.hidden = true;
+    toast('Aplicativo instalado com sucesso!');
+  });
+  $('#installApp').addEventListener('click', async () => {
+    if (pendingInstallPrompt) {
+      pendingInstallPrompt.prompt();
+      await pendingInstallPrompt.userChoice;
+      pendingInstallPrompt = null;
+      return;
+    }
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    $('#installHelpText').textContent = isIOS
+      ? 'No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.'
+      : 'Abra o menu do navegador e escolha “Instalar aplicativo” ou “Adicionar à tela inicial”.';
+    installHelpDialog.showModal();
+  });
+  $('#dismissInstall').addEventListener('click', () => {
+    installPrompt.hidden = true;
+  });
+  $('#installHelpClose').addEventListener('click', () => installHelpDialog.close());
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).then(registration => {
+        const checkForUpdates = () => registration.update().catch(error => console.error('Falha ao buscar atualização:', error));
+        checkForUpdates();
+        window.addEventListener('focus', checkForUpdates);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdates(); });
+      }).catch(error => console.error('Falha ao preparar o aplicativo para instalação:', error));
+    });
+  }
+  const money = value => Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const normalizeCategory = value => String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+  const isSpecialCategory = value => normalizeCategory(value) === 'especial do dia';
+  const isServiceCategory = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').includes('servic');
+  const fallbackPhoto = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 540"><rect width="800" height="540" fill="#fff4df"/><rect x="210" y="100" width="380" height="280" rx="22" fill="#a83220"/><circle cx="400" cy="240" r="95" fill="#e7a83e"/><path d="M310 240h180M400 150v180" stroke="#fff4df" stroke-width="12"/><text x="400" y="465" text-anchor="middle" fill="#722518" font-family="sans-serif" font-size="25" font-weight="700">SABOR DO NORDESTE</text></svg>');
+  document.addEventListener('error', event => {
+    const image = event.target;
+    if (image instanceof HTMLImageElement && image.src !== fallbackPhoto) {
+      image.src = fallbackPhoto;
+      image.classList.add('photo-fallback');
+    }
+  }, true);
+  async function syncToSheet(payload) {
+    if (!API_URL) return;
+    try {
+      await fetch(API_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+    } catch (error) {
+      console.error('Erro ao enviar dados para a planilha:', error);
+      toast('Salvo neste aparelho, mas não foi possível sincronizar com a nuvem.');
+    }
+  }
+  async function loadFromSheet() {
+    if (!API_URL) return;
+    try {
+      const response = await fetch(API_URL, { method: 'GET', cache: 'no-store' });
+      if (!response.ok) throw new Error(`Resposta HTTP ${response.status}`);
+      const data = await response.json();
+      let changed = false;
+      if (data.initialized !== false && Array.isArray(data.dishes)) { dishes = data.dishes; localStorage.setItem('saborNordesteDishes', JSON.stringify(dishes)); changed = true; }
+      if (data.initialized !== false && data.business && typeof data.business === 'object' && !Array.isArray(data.business)) { business = { ...business, ...data.business }; localStorage.setItem('saborNordesteBusiness', JSON.stringify(business)); if (business.visualSettings && typeof business.visualSettings === 'object') { visualSettings = { ...visualSettings, ...business.visualSettings }; localStorage.setItem('assisVisualSettings', JSON.stringify(visualSettings)); } if (typeof business.installAppName === 'string' && business.installAppName.trim()) { installAppName = business.installAppName.trim(); localStorage.setItem('assisInstallAppName', JSON.stringify(installAppName)); applyInstallAppName(); } changed = true; }
+      if (changed) { render(); applyVisualSettings(); applyFooterSloganSetting(); }
+    } catch (error) { console.error('Erro ao carregar dados da planilha:', error); }
+  }
+  const save = () => {
+    localStorage.setItem('saborNordesteDishes',JSON.stringify(dishes));
+    void syncToSheet({ action: 'saveDishes', dishes });
+  };
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  function toast(message){const element=$('#toast');element.textContent=message;element.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>element.classList.remove('show'),2300);}
+  let detailImages=[];let detailImageIndex=0;
+  function dishImages(dish){return [...new Set([...(Array.isArray(dish.images)?dish.images:[]),dish.image].filter(Boolean))].slice(0,5);}
+  function render(){
+    const hero=$('.hero');
+    hero.classList.toggle('has-custom-image',Boolean(business.heroImage));
+    hero.style.backgroundImage=business.heroImage?`url("${business.heroImage}")`:'';
+    hero.style.backgroundPosition=`center ${Number(business.heroPosition??50)}%`;
+    $('#businessName').innerHTML=esc(business.name).replace(/\s+/, '<br><em>')+'</em>';
+    $('.brand p').textContent=business.tagline;
+    const address=$('#businessAddress');
+    address.textContent=business.address||'';
+    address.hidden=!business.address||visualSettings.footerAddressEnabled===false;
+    let footerPhone=$('#businessPhone');
+    if(!footerPhone){footerPhone=document.createElement('p');footerPhone.id='businessPhone';$('#businessAddress').after(footerPhone);}
+    const phoneDigits=String(business.whatsapp||'').replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
+    const formattedPhone=phoneDigits.length===11?`(${phoneDigits.slice(0,2)}) ${phoneDigits.slice(2,7)}-${phoneDigits.slice(7)}`:phoneDigits.length===10?`(${phoneDigits.slice(0,2)}) ${phoneDigits.slice(2,6)}-${phoneDigits.slice(6)}`:'';
+    footerPhone.textContent=formattedPhone;
+    footerPhone.hidden=!formattedPhone||visualSettings.footerPhoneEnabled===false;
+    renderBusinessHours();
+    const now=Date.now();
+    // A categoria permanece no menu principal; o período controla os itens e ações,
+    // não a presença do botão de categoria.
+    const visibleCategories=customCategories;
+    const categories=['Todos',...new Set(visibleCategories)];
+    if(!categories.includes(category)) category='Todos';
+    $('#categories').innerHTML=categories.map(item=>`<button class="category-chip ${item===category?'active':''}" data-category="${esc(item)}">${esc(item)}</button>`).join('');
+    const query=searchTerm.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
+    const filtered=dishes.filter(dish=>visibleCategories.some(name=>normalizeCategory(name)===normalizeCategory(dish.category))&&(category==='Todos'||normalizeCategory(dish.category)===normalizeCategory(category))&&(!query||[dish.name,dish.category,dish.description,dish.ingredients].some(value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').includes(query))));
+    $('#foodGrid').innerHTML=filtered.length?filtered.map(dish=>{const service=isServiceCategory(dish.category);const phone=String(business.whatsapp||'').replace(/\D/g,'');const number=phone.startsWith('55')?phone:`55${phone}`;const serviceLink=service&&phone.length>=10?`https://wa.me/${number}?text=${encodeURIComponent(`Olá! Tenho interesse no serviço ${dish.name}. Pode me passar mais informações?`)}`:'';return `<article class="food-card ${dish.outOfStock?'out-of-stock':''}" tabindex="0" role="button" data-food="${esc(dish.id)}" aria-label="${dish.outOfStock?'Em falta. ':''}Ver ${esc(dish.name)}"><img class="food-photo" src="${esc(dish.image)}" alt="${esc(dish.name)}" loading="lazy">${dishImages(dish).length>1?`<span class="food-photo-count">${dishImages(dish).length} fotos</span>`:''}<div class="food-info"><span class="food-category">${esc(dish.category)}</span><h3 class="food-name">${esc(dish.name)}</h3>${dish.outOfStock?'<span class="stock-badge">Em falta</span>':''}<div class="food-bottom"><strong class="food-price">${money(dish.price)}</strong>${service?'':'<span class="food-more">＋</span>'}</div>${service?serviceLink?`<a class="primary-button whatsapp-button service-contact" href="${serviceLink}" target="_blank" rel="noopener noreferrer">Perguntar sobre o serviço ↗</a>`:'<span class="service-contact-unavailable">WhatsApp da loja não configurado</span>':''}</div></article>`;}).join(''):`<div class="empty-state"><b>${query?'Nenhum resultado encontrado':'Novidades em breve'}</b>${query?'Tente buscar outro produto ou serviço.':'Ainda não há itens nesta categoria.'}</div>`;
+  }
+  function scheduleTime(value,isEnd=false){
+    if(value instanceof Date)return value.getTime();
+    if(typeof value==='number')return value;
+    const text=String(value??'').trim();
+    if(!text)return NaN;
+    // datetime-local values have no timezone and must be interpreted in the
+    // visitor's local time. Accept persisted ISO values and legacy date formats too.
+    const localMatch=text.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if(localMatch){
+      const [,year,month,day,hour,minute,second='0']=localMatch;
+      const date=new Date(Number(year),Number(month)-1,Number(day),Number(hour),Number(minute),Number(second),isEnd?999:0);
+      if(date.getFullYear()!==Number(year)||date.getMonth()!==Number(month)-1||date.getDate()!==Number(day))return NaN;
+      return date.getTime();
+    }
+    const parsed=Date.parse(text);
+    return Number.isFinite(parsed)?parsed:NaN;
+  }
+  function isScheduleActive(schedule,now=Date.now()){
+    if(!schedule?.start||!schedule?.end)return false;
+    const start=scheduleTime(schedule.start),end=scheduleTime(schedule.end,true);
+    return Number.isFinite(start)&&Number.isFinite(end)&&now>=start&&now<=end;
+  }
+  function isDishAvailable(dish,now=Date.now()){
+    if(!isSpecialCategory(dish.category))return true;
+    const ownSchedule=dish.specialSchedule;
+    const hasOwnSchedule=ownSchedule&&ownSchedule.start&&ownSchedule.end;
+    return isScheduleActive(hasOwnSchedule?ownSchedule:categorySchedules['Especial do dia'],now);
+  }
+  function isBusinessOpen(now=new Date()){const dateKey=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;const special=(business.specialHours||[]).find(item=>item.date===dateKey);if(special?.closed)return false;const openTime=special?.openTime||business.openTime;const closeTime=special?.closeTime||business.closeTime;if(!openTime||!closeTime)return false;const [openHour,openMinute]=openTime.split(':').map(Number);const [closeHour,closeMinute]=closeTime.split(':').map(Number);if(![openHour,openMinute,closeHour,closeMinute].every(Number.isFinite))return false;const current=now.getHours()*60+now.getMinutes();const opening=openHour*60+openMinute;const closing=closeHour*60+closeMinute;return opening===closing||(opening<closing?current>=opening&&current<closing:current>=opening||current<closing);}
+  function nextBusinessOpening(now){for(let offset=0;offset<=8;offset++){const day=new Date(now);day.setHours(0,0,0,0);day.setDate(day.getDate()+offset);const key=`${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;const special=(business.specialHours||[]).find(item=>item.date===key);if(special?.closed)continue;const openTime=special?.openTime||business.openTime;if(!openTime)continue;const [hours,minutes]=openTime.split(':').map(Number);if(!Number.isFinite(hours)||!Number.isFinite(minutes))continue;day.setHours(hours,minutes,0,0);if(day>now)return day;}return null;}
+  function renderBusinessHours(){const badge=$('#openBadge');const now=new Date();const dateKey=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;const special=(business.specialHours||[]).find(item=>item.date===dateKey);const openTime=special?.openTime||business.openTime;const closeTime=special?.closeTime||business.closeTime;const isOpen=isBusinessOpen(now);if(special?.closed){badge.innerHTML='<i></i> Fechado hoje · horário especial';}else if(!openTime||!closeTime){badge.innerHTML=`<i></i> ${special?'Fechado hoje · horário especial':'Horário não informado'}`;}else{badge.innerHTML=`<i></i> ${isOpen?'Aberto agora':'Fechado'} · ${openTime} às ${closeTime}${special?' · especial':''}`;}badge.classList.toggle('closed',!isOpen);const addButton=$('#addToCart');const selected=dishes.find(item=>item.id===selectedDishId);const usesDishSchedule=isSpecialCategory(selected?.category);const available=usesDishSchedule?isDishAvailable(selected):isOpen;addButton.disabled=!available;addButton.setAttribute('aria-disabled',String(!available));addButton.classList.toggle('closed-hours',!available);if(available){addButton.innerHTML='Adicionar à solicitação <span>＋</span>';addButton.removeAttribute('aria-label');}else{const next=usesDishSchedule?null:nextBusinessOpening(now);if(next){const seconds=Math.max(0,Math.floor((next-now)/1000));const hours=Math.floor(seconds/3600);const minutes=Math.floor((seconds%3600)/60);const remaining=seconds%60;const clock=`${String(hours).padStart(2,'0')}:${String(minutes).padStart(2,'0')}:${String(remaining).padStart(2,'0')}`;addButton.innerHTML=`Adicionar à solicitação <span class="closed-countdown">◷ ${clock}</span>`;addButton.setAttribute('aria-label',`Adicionar à solicitação indisponível. Abre em ${clock}`);}else{addButton.innerHTML=`Adicionar à solicitação <span class="closed-countdown">◷ ${usesDishSchedule?'Fora do período':'Horário indisponível'}</span>`;addButton.setAttribute('aria-label',usesDishSchedule?'Adicionar à solicitação indisponível. Fora do período programado':'Adicionar à solicitação indisponível. Horário de abertura não informado');}}}
+  function updateDetailGallery(){const image=$('#detailImage');image.src=detailImages[detailImageIndex];$('#detailImageCount').textContent=`${detailImageIndex+1} / ${detailImages.length}`;$('#detailImageCount').hidden=detailImages.length<2;$('#detailPrevious').hidden=detailImages.length<2;$('#detailNext').hidden=detailImages.length<2;}
+  $('#detailPrevious').addEventListener('click',()=>{detailImageIndex=(detailImageIndex+detailImages.length-1)%detailImages.length;updateDetailGallery();});$('#detailNext').addEventListener('click',()=>{detailImageIndex=(detailImageIndex+1)%detailImages.length;updateDetailGallery();});
+  function showDish(id){
+    const dish=dishes.find(item=>item.id===id);
+    if(!dish)return;
+    detailImages=dishImages(dish);
+    detailImageIndex=0;
+    $('#detailImage').alt=dish.name;
+    updateDetailGallery();
+    $('#detailCategory').textContent=dish.category.toUpperCase();
+    $('#detailName').textContent=dish.name;
+    $('#detailDescription').textContent=dish.description||'';
+    $('#detailIngredients').textContent=dish.ingredients;
+    $('#detailPrice').textContent=money(dish.price);
+    $('#foodDialog').querySelector('.stock-notice')?.remove();
+    const addButton=$('#addToCart');
+    const unavailable=Boolean(dish.outOfStock);
+    const affiliate=isAffiliateCategory(dish.category);
+    const service=isServiceCategory(dish.category);
+    const affiliateLink=String(dish.affiliateUrl||'').trim();
+    addButton.hidden=unavailable||affiliate||service;
+    if(unavailable)$('#detailPrice').insertAdjacentHTML('afterend','<p class="stock-notice">Este produto está em falta no momento.</p>');
+    const order=$('#whatsappOrder');
+    order.classList.remove('primary-button','whatsapp-button');
+    order.removeAttribute('target');
+    order.removeAttribute('rel');
+    if(affiliate){
+      order.hidden=unavailable||!affiliateLink;
+      if(!order.hidden){
+        order.href=affiliateLink;
+        order.target='_blank';
+        order.rel='noopener noreferrer';
+        order.className='primary-button whatsapp-button';
+        order.textContent='Comprar agora';
+      }else{
+        order.removeAttribute('href');
+        order.textContent='';
+      }
+      $('#foodDialog').showModal();
+      return;
+    }
+    const phone=String(business.whatsapp||'').replace(/\D/g,'');
+    order.hidden=unavailable||phone.length<10;
+    if(!order.hidden){
+      const number=phone.startsWith('55')?phone:`55${phone}`;
+      const message=service
+        ? `Olá! Tenho interesse no serviço ${dish.name}. Pode me passar mais informações?`
+        : `Olá! Tenho interesse em ${dish.name} — ${money(dish.price)}. Pode me passar mais informações?`;
+      order.href=`https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+      order.className='primary-button whatsapp-button';
+      order.textContent=service?'Perguntar sobre o serviço ↗':'Perguntar pelo WhatsApp ↗';
+    }else{
+      order.removeAttribute('href');
+      order.textContent='';
+    }
+    renderBusinessHours();
+    $('#foodDialog').showModal();
+  }
+  $('#whatsappOrder').addEventListener('click',event=>{
+    const order=event.currentTarget;
+    if(order.hidden||!order.href)return;
+    const selected=dishes.find(item=>item.id===selectedDishId);if(selected&&!isDishAvailable(selected)){event.preventDefault();event.stopImmediatePropagation();$('#foodDialog').close();render();toast('Este Especial do dia está fora do período programado.');return;}
+    if(order.target==='_blank')return;
+    event.preventDefault();
+    window.location.assign(order.href);
+  });
+  function renderAdmin(){ $('#adminList').innerHTML=dishes.length?dishes.map(dish=>`<div class="admin-row"><img class="admin-thumb" src="${esc(dish.image)}" alt=""><div class="admin-row-copy"><b>${esc(dish.name)}</b><small>${money(dish.price)} · ${esc(dish.category)}${dish.outOfStock?' · Em falta':''}</small></div><div class="admin-actions"><button data-stock="${esc(dish.id)}">${dish.outOfStock?'Marcar disponível':'Marcar em falta'}</button><button data-edit="${esc(dish.id)}">Editar</button><button class="delete" data-delete="${esc(dish.id)}">Excluir</button></div></div>`).join(''):'<div class="empty-state">Sua vitrine está vazia. Cadastre o primeiro produto acima.</div>'; }
+  function openAdmin(){renderAdmin();$('#adminDialog').showModal();}
+  const adminDialog = $('#adminDialog');
+  const enhanceAdminVoiceFields = () => {
+    adminDialog.querySelectorAll('.admin-panel:not(#panel-visual) input[type="color"], .admin-panel:not(#panel-visual) textarea:disabled').forEach(field => {
+      if (field.dataset.voiceReady) return;
+      field.dataset.voiceReady = 'true';
+      const wrapper = document.createElement('span');
+      wrapper.className = 'admin-voice-field';
+      field.parentNode.insertBefore(wrapper, field);
+      wrapper.append(field);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'admin-voice-button';
+      button.title = 'Preencher por voz';
+      button.setAttribute('aria-label', 'Preencher este campo por voz');
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"></path></svg>';
+      button.addEventListener('click', () => {
+        if (!SpeechRecognition) { toast('O ditado por voz não é compatível com este navegador.'); return; }
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'pt-BR';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        button.classList.add('listening');
+        button.title = 'Ouvindo...';
+        recognition.addEventListener('result', event => {
+          const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+          if (!transcript) return;
+          let value = transcript;
+          if (field.type === 'number') {
+            const numeric = transcript.replace(/\s/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.').match(/-?\d+(?:\.\d+)?/);
+            if (numeric) value = numeric[0];
+          } else if (field.type === 'time') {
+            const time = transcript.match(/\b(\d{1,2})(?:[:h ]\s*(\d{2}))?\b/i);
+            if (time) value = `${time[1].padStart(2, '0')}:${(time[2] || '00').padStart(2, '0')}`;
+          } else if (field.type === 'date') {
+            const date = transcript.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})\b/);
+            if (date) value = `${date[3]}-${date[2].padStart(2, '0')}-${date[1].padStart(2, '0')}`;
+          } else if (field.value && field.selectionStart !== undefined) {
+            const start = field.selectionStart, end = field.selectionEnd;
+            field.setRangeText(`${field.value ? ' ' : ''}${transcript}`, start, end, 'end');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.focus();
+            return;
+          }
+          field.value = value;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+          field.focus();
+        });
+        recognition.addEventListener('error', event => {
+          if (event.error !== 'no-speech' && event.error !== 'aborted') toast(event.error === 'not-allowed' ? 'Permita o acesso ao microfone para ditar.' : 'Não foi possível reconhecer a voz. Tente novamente.');
+        });
+        recognition.addEventListener('end', () => { button.classList.remove('listening'); button.title = 'Preencher por voz'; });
+        try { recognition.start(); } catch (error) { button.classList.remove('listening'); if (error.name !== 'InvalidStateError') throw error; }
+      });
+      wrapper.append(button);
+    });
+  };
+  const voiceFieldObserver = new MutationObserver(enhanceAdminVoiceFields);
+  voiceFieldObserver.observe(adminDialog, { childList: true, subtree: true });
+  enhanceAdminVoiceFields();
+  function resetDishForm(){ $('#dishForm').reset();selectedDishPhotos=[];removedDishPhotoIndexes=new Set();$('#dishId').value='';$('#dishPhotoPreview').replaceChildren();$('#saveDish').innerHTML='Adicionar produto <span>＋</span>';$('#cancelEdit').hidden=true;updateAffiliateField(); }
+  function isAffiliateCategory(value){return String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR')==='afiliado';}
+  function setSplitDateTime(prefix,value){const [date='',time='']=String(value||'').split('T');$(`#${prefix}Date`).value=date;$(`#${prefix}Time`).value=time.slice(0,5);}
+  function getSplitDateTime(prefix){const date=$(`#${prefix}Date`).value;const time=$(`#${prefix}Time`).value;return date&&time?`${date}T${time}`:'';}
+  function updateAffiliateField(){const active=isAffiliateCategory($('#dishCategory').value);$('#affiliateUrlField').hidden=!active;$('#dishAffiliateUrl').required=active;const special=$('#dishCategory').value==='Especial do dia';$('#dishSpecialSchedule').hidden=!special;['dishSpecialStartDate','dishSpecialStartTime','dishSpecialEndDate','dishSpecialEndTime'].forEach(id=>{ $(`#${id}`).required=special; });if(special){const dish=dishes.find(item=>item.id===$('#dishId').value);const schedule=dish?.specialSchedule||categorySchedules['Especial do dia']||{};setSplitDateTime('dishSpecialStart',schedule.start);setSplitDateTime('dishSpecialEnd',schedule.end);}else{setSplitDateTime('dishSpecialStart','');setSplitDateTime('dishSpecialEnd','');}}
+  function editDish(id){const dish=dishes.find(item=>item.id===id);if(!dish)return;selectedDishPhotos=[];removedDishPhotoIndexes=new Set();$('#dishGalleryInput').value='';$('#dishCameraInput').value='';if(![...$('#dishCategory').options].some(option=>option.value===dish.category))$('#dishCategory').add(new Option(dish.category,dish.category));$('#dishId').value=id;$('#dishName').value=dish.name;$('#dishPrice').value=dish.price;$('#dishCategory').value=dish.category;$('#dishAffiliateUrl').value=dish.affiliateUrl||'';updateAffiliateField();$('#dishDescription').value=dish.description||'';$('#dishIngredients').value=dish.ingredients;renderDishPhotoPreview();$('#saveDish').innerHTML='Salvar alterações <span>✓</span>';$('#cancelEdit').hidden=false;$('#dishName').focus();}
+  function renderDishPhotoPreview(){const holder=$('#dishPhotoPreview');holder.replaceChildren();const existing=dishes.find(dish=>dish.id===$('#dishId').value);const current=existing?dishImages(existing):[];const photos=[...current.map((src,index)=>({src,kind:'existing',index})),...selectedDishPhotos.map((file,index)=>({src:URL.createObjectURL(file),kind:'new',index}))];if(!photos.length)return;const title=document.createElement('small');title.textContent=`${photos.length} de 5 fotos`;holder.append(title);for(const photo of photos){if(photo.kind==='existing'&&removedDishPhotoIndexes.has(photo.index))continue;const item=document.createElement('span');item.className='dish-photo-item';const img=document.createElement('img');img.src=photo.src;img.alt='Prévia da foto do produto';const remove=document.createElement('button');remove.type='button';remove.className='dish-photo-remove';remove.dataset.removePhoto=photo.kind;remove.dataset.photoIndex=photo.index;remove.setAttribute('aria-label','Remover esta foto');remove.title='Remover esta foto';remove.textContent='×';item.append(img,remove);holder.append(item);}}
+  $('#dishPhotoPreview').addEventListener('click',event=>{const button=event.target.closest('[data-remove-photo]');if(!button)return;const index=Number(button.dataset.photoIndex);if(button.dataset.removePhoto==='existing')removedDishPhotoIndexes.add(index);else selectedDishPhotos.splice(index,1);renderDishPhotoPreview();});
+  function addDishPhotoFiles(input){const files=[...input.files];input.value='';if(!files.length)return;const existing=dishes.find(dish=>dish.id===$('#dishId').value);const current=existing?dishImages(existing):[];const remaining=current.filter((_,index)=>!removedDishPhotoIndexes.has(index)).length;if(files.length+selectedDishPhotos.length+remaining>5){toast(`Este produto aceita até 5 fotos. Você ainda pode adicionar ${Math.max(0,5-remaining-selectedDishPhotos.length)} foto(s).`);return;}selectedDishPhotos.push(...files);renderDishPhotoPreview();}
+  $('#dishGalleryInput').addEventListener('change',event=>addDishPhotoFiles(event.target));
+  $('#dishCameraInput').addEventListener('change',event=>addDishPhotoFiles(event.target));
+  function compactImage(file){return new Promise((resolve,reject)=>{const image=new Image();const url=URL.createObjectURL(file);image.onload=()=>{URL.revokeObjectURL(url);const scale=Math.min(1,600/Math.max(image.width,image.height));const canvas=document.createElement('canvas');canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',0.7));};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Imagem inválida'));};image.src=url;});}
+  $('#categories').addEventListener('click',event=>{const button=event.target.closest('[data-category]');if(button){category=button.dataset.category;render();}});
+  $('#dishSearch').addEventListener('input',event=>{searchTerm=event.target.value.trim();render();const input=$('#dishSearch');input.focus();input.setSelectionRange(input.value.length,input.value.length);});
+  const voiceButton=$('#voiceSearch');
+  const voiceStatus=$('#voiceStatus');
+  if(SpeechRecognition){
+    speechRecognition=new SpeechRecognition();
+    speechRecognition.lang='pt-BR';
+    speechRecognition.interimResults=false;
+    speechRecognition.maxAlternatives=1;
+    speechRecognition.addEventListener('start',()=>{voiceButton.classList.add('listening');voiceButton.setAttribute('aria-label','Parar busca por voz');voiceButton.title='Parar de ouvir';voiceStatus.hidden=false;voiceStatus.textContent='Estou ouvindo…';});
+    speechRecognition.addEventListener('result',event=>{const transcript=event.results?.[0]?.[0]?.transcript?.trim().replace(/[.!?,;:…]+\s*$/u,'').trim();if(transcript){$('#dishSearch').value=transcript;searchTerm=transcript;render();voiceStatus.textContent=`Busca por voz: ${transcript}`;}});
+    speechRecognition.addEventListener('error',event=>{const messages={ 'not-allowed':'Permita o acesso ao microfone para pesquisar por voz.','service-not-allowed':'A busca por voz não está disponível neste momento.','no-speech':'Não ouvi nada. Toque no microfone e tente novamente.','audio-capture':'Não encontrei um microfone disponível.' };voiceStatus.hidden=false;voiceStatus.textContent=messages[event.error]||'Não foi possível reconhecer a voz. Tente novamente.';});
+    speechRecognition.addEventListener('end',()=>{voiceButton.classList.remove('listening');voiceButton.setAttribute('aria-label','Buscar por voz');voiceButton.title='Buscar por voz';});
+    voiceButton.addEventListener('click',()=>{if(voiceButton.classList.contains('listening'))speechRecognition.stop();else{try{speechRecognition.start();}catch(error){if(error.name!=='InvalidStateError')throw error;}}});
+  }else{voiceButton.addEventListener('click',()=>{voiceStatus.hidden=false;voiceStatus.textContent='A busca por voz não é compatível com este navegador. Você pode digitar sua busca.';});}
+  function activateDish(id){
+    const dish=dishes.find(item=>item.id===id);
+    if(!dish)return;
+    if(!isDishAvailable(dish)){toast('Este Especial do dia está fora do período programado.');return;}
+    if(isServiceCategory(dish.category))return;
+    const affiliate=isAffiliateCategory(dish.category);
+    if(visualSettings.cartEnabled===false&&!affiliate)return;
+    if(affiliate){
+      const link=String(dish.affiliateUrl||'').trim();
+      if(!link){toast('O link deste produto afiliado ainda não foi cadastrado.');return;}
+      selectedDishId=id;
+      showDish(id);
+      return;
+    }
+    selectedDishId=id;
+    showDish(id);
+  }
+  $('#foodGrid').addEventListener('click',event=>{const contact=event.target.closest('.service-contact');if(contact){const dish=dishes.find(item=>item.id===contact.closest('[data-food]')?.dataset.food);if(dish&&!isDishAvailable(dish)){event.preventDefault();toast('Este Especial do dia está fora do período programado.');}return;}const card=event.target.closest('[data-food]');if(card)activateDish(card.dataset.food);});
+  $('#foodGrid').addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-food]')){event.preventDefault();activateDish(event.target.dataset.food);}});
+  $('#dishCategory').addEventListener('change',updateAffiliateField);
+  $('#ownerButton').addEventListener('click',()=>{$('#loginError').textContent='';$('#ownerPassword').value='';$('#loginDialog').showModal();setTimeout(()=>$('#ownerPassword').focus(),50);});
+  $('#loginForm').addEventListener('submit',event=>{event.preventDefault();if($('#ownerPassword').value!==ownerPassword){$('#loginError').textContent='Senha incorreta. Tente novamente.';return;}$('#loginDialog').close();openAdmin();});
+  document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
+  document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();}));
+  function renderSpecialHours(){const items=business.specialHours||[];$('#specialHoursList').innerHTML=items.length?items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(item=>`<div class="special-hour-row"><span><b>${new Date(`${item.date}T12:00:00`).toLocaleDateString('pt-BR')}</b><small>${item.closed?'Fechado':`${item.openTime} às ${item.closeTime}`}</small></span><button type="button" data-remove-special="${esc(item.date)}" aria-label="Remover horário especial">Remover</button></div>`).join(''):'<p class="special-hours-empty">Nenhuma data especial cadastrada.</p>';}
+  $('#addSpecialHours').addEventListener('click',()=>{const date=$('#specialDate').value;const openTime=$('#specialOpen').value;const closeTime=$('#specialClose').value;if(!date){toast('Escolha a data especial.');return;}if(!openTime||!closeTime){toast('Informe os horários de abertura e fechamento.');return;}business.specialHours=business.specialHours||[];business.specialHours=business.specialHours.filter(item=>item.date!==date);business.specialHours.push({date,openTime,closeTime,closed:false});$('#specialDate').value='';$('#specialOpen').value='';$('#specialClose').value='';renderSpecialHours();});
+  $('#specialHoursList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-special]');if(!button)return;business.specialHours=(business.specialHours||[]).filter(item=>item.date!==button.dataset.removeSpecial);renderSpecialHours();});
+  const heroPositionControl=document.createElement('label');heroPositionControl.className='hero-position-control';heroPositionControl.innerHTML='Posição vertical da imagem <span class="position-labels"><span>Para cima</span><span id="heroPositionValue">50%</span><span>Para baixo</span></span><input id="heroPosition" type="range" min="0" max="100" value="50"><small>Ajuste o enquadramento da foto no topo.</small>';
+  $('#editHeroImage').closest('label').after(heroPositionControl);
+  const apiUrlLabel=document.createElement('label');apiUrlLabel.innerHTML='URL da planilha online<input id="editApiUrl" type="password" autocomplete="off" readonly placeholder="••••••••••••••••"><small>A URL fica protegida. Para visualizar ou alterar, confirme a senha da área restrita.</small><button id="unlockApiUrl" class="text-button" type="button">Desproteger URL</button>';
+  $('#identityForm').querySelector('.primary-button').before(apiUrlLabel);
+  const mapsLabel=document.createElement('label');mapsLabel.innerHTML='Link da localização no Google Maps<input id="editMapsUrl" type="url" maxlength="500" inputmode="url" autocomplete="url" placeholder="https://maps.google.com/..." pattern="https://.*"><small>Cole o link de compartilhamento do Google Maps. Ele aparecerá no rodapé da página inicial.</small>';
+  apiUrlLabel.before(mapsLabel);
+  $('#editApiUrl').value=API_URL;
+  const shareLinkLabel=document.createElement('label');shareLinkLabel.textContent='Link para divulgar';const shareLinkInput=document.createElement('input');shareLinkInput.id='publicShareLink';shareLinkInput.type='url';shareLinkInput.readOnly=true;shareLinkInput.value=publicPageLink;shareLinkInput.setAttribute('aria-label','Link público para divulgar');shareLinkLabel.append(shareLinkInput);const shareLinkActions=document.createElement('div');shareLinkActions.className='share-link-actions';const copyShareLink=document.createElement('button');copyShareLink.type='button';copyShareLink.className='primary-button';copyShareLink.textContent='Copiar link';const nativeShareLink=document.createElement('button');nativeShareLink.type='button';nativeShareLink.className='text-button';nativeShareLink.textContent='Compartilhar';shareLinkActions.append(copyShareLink,nativeShareLink);shareLinkLabel.append(shareLinkActions);$('#ogImagePreview').closest('.og-preview').after(shareLinkLabel);
+  copyShareLink.addEventListener('click',async()=>{try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(publicPageLink);else{shareLinkInput.focus();shareLinkInput.select();if(!document.execCommand('copy'))throw new Error('Cópia indisponível');}toast('Link copiado para divulgar!');}catch(error){console.error('Não foi possível copiar o link:',error);toast('Selecione e copie o link exibido.');shareLinkInput.focus();shareLinkInput.select();}});
+  nativeShareLink.addEventListener('click',async()=>{const title=$('#editOgTitle').value.trim()||business.ogTitle||business.name||'Assis Serviços Digitais';if(!navigator.share){copyShareLink.click();return;}try{await navigator.share({title,text:`Confira ${title}`,url:publicPageLink});}catch(error){if(error.name!=='AbortError'){console.error('Não foi possível compartilhar o link:',error);toast('Não foi possível abrir o compartilhamento.');}}});
+  $('#identityForm .primary-button').before(shareLinkLabel);
+  const apiUrlInput=$('#editApiUrl');
+  const unlockApiUrl=$('#unlockApiUrl');
+  unlockApiUrl.addEventListener('click',()=>{
+    if(unlockApiUrl.dataset.unlocked==='true'){
+      apiUrlInput.type='password';
+      apiUrlInput.readOnly=true;
+      unlockApiUrl.textContent='Desproteger URL';
+      delete unlockApiUrl.dataset.unlocked;
+      return;
+    }
+    const password=window.prompt('Digite a senha da área restrita para desproteger a URL da planilha.');
+    if(password===null)return;
+    if(password!==ownerPassword){toast('Senha incorreta. A URL continua protegida.');return;}
+    apiUrlInput.type='url';
+    apiUrlInput.readOnly=false;
+    apiUrlInput.focus();
+    unlockApiUrl.textContent='Proteger URL';
+    unlockApiUrl.dataset.unlocked='true';
+  });
+  apiUrlInput.addEventListener('change',event=>{if(unlockApiUrl.dataset.unlocked!=='true')return;API_URL=event.target.value.trim();localStorage.setItem('saborNordesteApiUrl',API_URL);});
+  $('#heroPosition').addEventListener('input',event=>{$('#heroPositionValue').textContent=`${event.target.value}%`;});
+  const visualDefaults={page:'#f4ead8',heroText:'#fffaf0',sectionText:'#39231d',productText:'#39231d',footerText:'#765f50',button:'#a83220',backgroundImage:'',opacity:35,bgX:50,bgY:50,bgSize:100,headingFont:'Georgia',bodyFont:'Arial',productFont:'Georgia',specificationsTitle:'Especificações',menuTitle:'Nosso cardápio',menuTitleHidden:false,menuEyebrow:'PIZZAS ARTESANAIS',menuEyebrowHidden:false,heroEyebrowHidden:false,footerSloganHidden:false,cartEnabled:true};
+  const defaultHeroImage='https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1200&q=85';
+  let visualSettings={...visualDefaults,...read('assisVisualSettings',{})};
+  let visualSyncTimer;
+  function persistVisualSettings(syncNow = false) {
+    localStorage.setItem('assisVisualSettings', JSON.stringify(visualSettings));
+    business = { ...business, visualSettings: { ...visualSettings } };
+    localStorage.setItem('saborNordesteBusiness', JSON.stringify(business));
+    clearTimeout(visualSyncTimer);
+    const sync = () => { void syncToSheet({ action: 'saveBusiness', business }); };
+    if (syncNow) sync(); else visualSyncTimer = setTimeout(sync, 450);
+  }
+  if(!Object.prototype.hasOwnProperty.call(read('assisVisualSettings',{}),'backgroundImage')){
+    visualSettings.backgroundImage=business.heroImage||defaultHeroImage;
+  }
+  document.body.dataset.theme='light';
+  localStorage.removeItem('assisTheme');
+  if(!$('.admin-tabs [data-tab="visual"]')){const visualButton=document.createElement('button');visualButton.type='button';visualButton.className='tab';visualButton.dataset.tab='visual';visualButton.textContent='Visual';$('.admin-tabs').append(visualButton);}
+  const visualPanel=document.createElement('section');visualPanel.className='admin-panel';visualPanel.id='panel-visual';visualPanel.hidden=true;
+  visualPanel.innerHTML='<form id="visualForm"><p>Personalize as cores e a aparência da imagem de fundo da vitrine.</p><div class="form-grid"><label>Cor de fundo da página<input id="visualPageColor" type="color"></label><label>Cor dos textos do topo<input id="visualHeroText" type="color"></label><label>Cor dos textos da vitrine<input id="visualSectionText" type="color"></label><label>Cor dos textos dos produtos<input id="visualProductText" type="color"></label><label>Cor dos textos do rodapé<input id="visualFooterText" type="color"></label><label>Cor dos botões<input id="visualButtonColor" type="color"></label><label class="wide"><input id="visualCartEnabled" type="checkbox"> Exibir carrinho e permitir abrir produtos e serviços</label><label class="wide">Imagem de fundo<input id="visualBackgroundImage" type="file" accept="image/*"></label><label class="wide">Transparência <span id="visualOpacityValue">35%</span><input id="visualBackgroundOpacity" type="range" min="0" max="100" value="35"></label></div><button type="button" id="removeVisualBackground" class="text-button">Remover imagem</button><div class="form-actions"><button type="button" id="resetVisual" class="text-button">Voltar ao normal</button><button class="primary-button">Salvar visual <span>✓</span></button></div></form>';
+  $('#panel-security').before(visualPanel);
+  const configButton=document.createElement('button');configButton.type='button';configButton.className='tab';configButton.dataset.tab='config';configButton.textContent='Config';$('.admin-tabs').append(configButton);
+  const configPanel=document.createElement('section');configPanel.className='admin-panel';configPanel.id='panel-config';configPanel.hidden=true;configPanel.innerHTML='<form id="configForm"><p>Configure os textos exibidos nas seções da vitrine.</p><div class="form-grid"><label class="wide">Título do cardápio na tela inicial<input id="configMenuTitle" type="text" maxlength="60" placeholder="Ex.: Nosso cardápio"></label><label class="wide"><input id="configMenuTitleHidden" type="checkbox"> Ocultar “Nosso cardápio” na tela inicial</label><label class="wide">Texto superior do cardápio<input id="configMenuEyebrow" type="text" maxlength="60" placeholder="Ex.: PIZZAS ARTESANAIS"></label><label class="wide"><input id="configMenuEyebrowHidden" type="checkbox"> Ocultar “PIZZAS ARTESANAIS” na tela inicial</label><label class="wide">Título da seção de especificações<input id="configSpecificationsTitle" type="text" placeholder="Ex.: Ingredientes"></label><label>Cor de fundo da página<input id="configPageColor" type="color"></label></div><div class="form-actions"><button class="primary-button">Salvar configurações <span>✓</span></button></div></form>';$('#panel-security').after(configPanel);
+  configPanel.querySelector('#configMenuEyebrowHidden').closest('label').insertAdjacentHTML('afterend','<label class="wide"><input id="configFooterSloganHidden" type="checkbox"> Ocultar “Sua ideia impressa com capricho” no rodapé</label>');
+  configPanel.querySelector('#configFooterSloganHidden').closest('label').insertAdjacentHTML('beforebegin','<label class="wide"><input id="configHeroEyebrowHidden" type="checkbox"> Ocultar “TRADIÇÃO EM CADA FATIA” no topo</label>');
+  configPanel.querySelector('.form-grid').insertAdjacentHTML('afterbegin','<label class="wide">Nome do aplicativo instalado<input id="configInstallAppName" type="text" maxlength="40" placeholder="Ex.: Sabor do Nordeste" required><small>Este nome será usado quando o cliente adicionar a vitrine à tela inicial.</small></label><label class="wide"><input id="configHideInstallPrompt" type="checkbox"> Ocultar aviso de instalação do aplicativo</label>');
+  $('#configInstallAppName').value=installAppName;
+  configPanel.querySelector('.form-grid').append(visualPanel.querySelector('#visualCartEnabled').closest('label'));
+  configPanel.querySelector('.form-grid').append($('#identityForm #editMapsUrl').closest('label'));
+  configPanel.querySelector('.form-grid').append(apiUrlLabel);
+  const heroImageLabel=$('#editHeroImage').closest('label');
+  const heroPositionLabel=$('#heroPosition').closest('label');
+  const visualImageLabel=visualPanel.querySelector('#visualBackgroundImage').closest('label');
+  queueMicrotask(()=>configViews.hero.append(visualImageLabel));
+  configPanel.querySelector('.form-grid').append(heroImageLabel,heroPositionLabel);
+  configPanel.querySelector('.form-actions').before($('#removeHeroImage'));
+  configPanel.querySelector('.form-actions').before($('#removeVisualBackground'));
+  const configSubnav=document.createElement('div');configSubnav.className='config-subtabs';configSubnav.setAttribute('role','tablist');
+  const configSections=[['brand','Marca'],['hero','Imagem do topo'],['integrations','Integrações'],['more','Outras opções']];
+  configSubnav.innerHTML=configSections.map(([id,title],index)=>`<button type="button" class="config-subtab${index===0?' active':''}" role="tab" aria-selected="${index===0}" data-config-view="${id}">${title}</button>`).join('');
+  const configViews=Object.fromEntries(configSections.map(([id],index)=>{const panel=document.createElement('div');panel.className='config-view form-grid';panel.dataset.configViewPanel=id;panel.hidden=index!==0;return[id,panel];}));
+  const configBrandView=configViews.brand;const configMoreView=configViews.more;
+  const configFormGrid=configPanel.querySelector('.form-grid');
+  configFormGrid.before(configSubnav);
+  configFormGrid.before(configBrandView,configMoreView);
+  const fieldView={configInstallAppName:'integrations',configHideInstallPrompt:'more',visualCartEnabled:'more',configMenuTitle:'hero',configMenuTitleHidden:'more',configMenuEyebrow:'hero',configMenuEyebrowHidden:'more',configSpecificationsTitle:'hero',configPageColor:'brand',configHeroEyebrowHidden:'more',configFooterSloganHidden:'more',configFooterAddressEnabled:'more',configFooterPhoneEnabled:'more',editHeroImage:'hero',heroPosition:'hero',editOgImage:'integrations',editOgTitle:'integrations',editMapsUrl:'integrations',editApiUrl:'integrations'};
+  configFormGrid.querySelectorAll('label').forEach(label=>{
+    const control=label.querySelector('input,select,textarea');
+    configViews[fieldView[control?.id]||'brand'].append(label);
+  });
+  configViews.hero.append($('#removeHeroImage'));
+  configViews.hero.append($('#removeVisualBackground'));
+  configViews.integrations.append(legacyOgControls,shareLinkLabel);
+  configPanel.querySelector('.form-actions').before(...Object.values(configViews));
+  configSubnav.addEventListener('click',event=>{
+    const button=event.target.closest('[data-config-view]');if(!button)return;
+    configSubnav.querySelectorAll('[data-config-view]').forEach(tab=>{const active=tab===button;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));});
+    configPanel.querySelectorAll('[data-config-view-panel]').forEach(panel=>{panel.hidden=panel.dataset.configViewPanel!==button.dataset.configView;});
+  });
+  function fillConfigForm(){
+    if(!$('#configFooterAddressEnabled'))$('#configFooterSloganHidden').closest('label').insertAdjacentHTML('afterend','<label class="wide"><input id="configFooterAddressEnabled" type="checkbox"> Exibir endereço no rodapé</label><label class="wide"><input id="configFooterPhoneEnabled" type="checkbox"> Exibir telefone no rodapé</label>');
+    $('#configInstallAppName').value=installAppName;
+    $('#configHideInstallPrompt').checked=hideInstallPrompt;
+    $('#configMenuTitle').value=visualSettings.menuTitle??visualDefaults.menuTitle;
+    $('#configMenuTitleHidden').checked=Boolean(visualSettings.menuTitleHidden);
+    $('#configMenuEyebrow').value=visualSettings.menuEyebrow??visualDefaults.menuEyebrow;
+    $('#configMenuEyebrowHidden').checked=Boolean(visualSettings.menuEyebrowHidden);
+    $('#configFooterSloganHidden').checked=Boolean(visualSettings.footerSloganHidden);
+    $('#configFooterAddressEnabled').checked=visualSettings.footerAddressEnabled!==false;
+    $('#configFooterPhoneEnabled').checked=visualSettings.footerPhoneEnabled!==false;
+    $('#configHeroEyebrowHidden').checked=Boolean(visualSettings.heroEyebrowHidden);
+    $('#configSpecificationsTitle').value=visualSettings.specificationsTitle||visualDefaults.specificationsTitle;
+    $('#configPageColor').value=visualSettings.page||visualDefaults.page;
+    $('#configPageColor').style.backgroundColor=$('#configPageColor').value;
+  }
+  $('#configForm').addEventListener('submit',async event=>{event.preventDefault();const nextAppName=$('#configInstallAppName').value.trim();if(!nextAppName){toast('Informe o nome do aplicativo.');return;}installAppName=nextAppName;localStorage.setItem('assisInstallAppName',JSON.stringify(installAppName));applyInstallAppName();business={...business,installAppName,ogImage:$('#editOgImage').value.trim()||defaultOgImage,ogTitle:$('#editOgTitle').value.trim(),mapsUrl:$('#editMapsUrl').value.trim()};localStorage.setItem('saborNordesteBusiness',JSON.stringify(business));applyOgPreview(business.ogImage);try{await syncToSheet({action:'saveBusiness',business});toast('Configurações salvas!');}catch(error){console.error('Não foi possível salvar a prévia ao compartilhar:',error);toast('Prévia salva neste aparelho.');}});
+  $('.admin-tabs [data-tab="config"]').addEventListener('click',()=>{ fillConfigForm();$('#editOgImage').value=business.ogImage||defaultOgImage;$('#editOgTitle').value=business.ogTitle||'';$('#editMapsUrl').value=business.mapsUrl||'';$('#editHeroImage').value='';$('#visualBackgroundImage').value='';$('#heroPosition').value=business.heroPosition??50;$('#heroPositionValue').textContent=`${$('#heroPosition').value}%`;applyOgPreview($('#editOgImage').value);});
+  visualPanel.querySelector('#visualBackgroundImage').closest('label').insertAdjacentHTML('beforebegin','<label>Fonte dos títulos<select id="visualHeadingFont"><option value="Georgia">Georgia (clássica)</option><option value="Arial">Arial (simples)</option><option value="Trebuchet MS">Trebuchet (moderna)</option><option value="Times New Roman">Times New Roman (elegante)</option></select></label><label>Fonte dos textos<select id="visualBodyFont"><option value="Arial">Arial (simples)</option><option value="Georgia">Georgia (clássica)</option><option value="Trebuchet MS">Trebuchet (moderna)</option><option value="Verdana">Verdana (ampla)</option></select></label><label class="wide">Fonte dos nomes dos produtos<select id="visualProductFont"><option value="Georgia">Georgia (clássica)</option><option value="Arial">Arial (simples)</option><option value="Trebuchet MS">Trebuchet (moderna)</option><option value="Times New Roman">Times New Roman (elegante)</option></select></label>');
+  function applyVisualSettings(){const root=document.documentElement;$('#cartLaunch').hidden=visualSettings.cartEnabled===false;root.style.setProperty('--visual-page',visualSettings.page);root.style.setProperty('--visual-hero-text',visualSettings.heroText);root.style.setProperty('--visual-section-text',visualSettings.sectionText);root.style.setProperty('--visual-product-text',visualSettings.productText);root.style.setProperty('--visual-footer-text',visualSettings.footerText);root.style.setProperty('--visual-button',visualSettings.button);root.style.setProperty('--visual-heading-font',`"${visualSettings.headingFont||visualDefaults.headingFont}",serif`);root.style.setProperty('--visual-body-font',`"${visualSettings.bodyFont||visualDefaults.bodyFont}",sans-serif`);root.style.setProperty('--visual-product-font',`"${visualSettings.productFont||visualDefaults.productFont}",serif`);root.style.setProperty('--visual-background',visualSettings.backgroundImage?`url("${visualSettings.backgroundImage}")`:'none');root.style.setProperty('--visual-opacity',String(Number(visualSettings.opacity)/100));root.style.setProperty('--visual-bg-x',`${visualSettings.bgX}%`);root.style.setProperty('--visual-bg-y',`${visualSettings.bgY}%`);root.style.setProperty('--visual-bg-size',`${visualSettings.bgSize}%`);const menuTitleEl=$('.section-heading h2');if(menuTitleEl){menuTitleEl.textContent=String(visualSettings.menuTitle??visualDefaults.menuTitle).trim()||visualDefaults.menuTitle;menuTitleEl.hidden=Boolean(visualSettings.menuTitleHidden);}const menuEyebrowEl=$('.section-heading .eyebrow.dark');if(menuEyebrowEl){menuEyebrowEl.textContent=String(visualSettings.menuEyebrow??visualDefaults.menuEyebrow).trim()||visualDefaults.menuEyebrow;menuEyebrowEl.hidden=Boolean(visualSettings.menuEyebrowHidden);}const title=String(visualSettings.specificationsTitle||visualDefaults.specificationsTitle).trim()||visualDefaults.specificationsTitle;$('#detailIngredients').closest('.ingredients').querySelector('span').textContent=title.toLocaleUpperCase('pt-BR');$('#dishIngredients').closest('label').firstChild.textContent=title;}
+  function applyFooterSloganSetting(){const slogan=$('#footerSlogan');if(slogan)slogan.hidden=Boolean(visualSettings.footerSloganHidden);const heroEyebrow=$('.hero .eyebrow');if(heroEyebrow)heroEyebrow.hidden=Boolean(visualSettings.heroEyebrowHidden);}
+  function updateVisualPreview(){applyVisualSettings();applyFooterSloganSetting();}
+  function fillVisualForm(){for(const [id,key] of [['visualPageColor','page'],['visualHeroText','heroText'],['visualSectionText','sectionText'],['visualProductText','productText'],['visualFooterText','footerText'],['visualButtonColor','button']]){const input=$(`#${id}`);input.value=visualSettings[key];input.style.backgroundColor=visualSettings[key];}$('#visualCartEnabled').checked=visualSettings.cartEnabled!==false;$('#visualBackgroundOpacity').value=visualSettings.opacity;$('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;$('#visualBackgroundImage').value='';updateVisualPreview();}
+  fillConfigForm();
+  $('#configPageColor').addEventListener('input',event=>{event.target.style.backgroundColor=event.target.value;});
+  const pageColorOptions=[['Creme','#f4ead8'],['Areia','#e9dfca'],['Baunilha','#fff4dc'],['Pêssego','#f7dfd0'],['Rosa claro','#f4dfe3'],['Lavanda','#e8e0f2'],['Azul céu','#dcebf3'],['Azul petróleo','#d6e5e3'],['Menta','#dcebdd'],['Sálvia','#dfe5d5'],['Verde oliva','#e7e5cf'],['Cinza claro','#e8e8e5'],['Carvão','#343a3d'],['Vinho','#4a2632']];
+  const pageColorPalette=pageColorOptions.map(([name,color])=>`<button type="button" class="page-color-swatch" data-page-color="${color}" title="${name}" aria-label="${name}" style="--swatch:${color}"></button>`).join('');
+  for(const id of ['visualPageColor','configPageColor']){$(`#${id}`).insertAdjacentHTML('afterend',`<span class="page-color-options-label">Opções de cor</span><div class="page-color-options" aria-label="Cores prontas">${pageColorPalette}</div>`);}
+  document.addEventListener('click',event=>{const swatch=event.target.closest('.page-color-swatch');if(!swatch)return;const color=swatch.dataset.pageColor;const panel=swatch.closest('.admin-panel');const input=panel.querySelector('#visualPageColor, #configPageColor');input.value=color;input.style.backgroundColor=color;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));});
+  const updateConfigPreview = () => {
+    visualSettings.menuTitle=$('#configMenuTitle').value.trim()||visualDefaults.menuTitle;
+    visualSettings.menuTitleHidden=$('#configMenuTitleHidden').checked;
+    visualSettings.menuEyebrow=$('#configMenuEyebrow').value.trim()||visualDefaults.menuEyebrow;
+    visualSettings.menuEyebrowHidden=$('#configMenuEyebrowHidden').checked;
+    visualSettings.footerSloganHidden=$('#configFooterSloganHidden').checked;
+    visualSettings.footerAddressEnabled=$('#configFooterAddressEnabled').checked;
+    visualSettings.footerPhoneEnabled=$('#configFooterPhoneEnabled').checked;
+    visualSettings.heroEyebrowHidden=$('#configHeroEyebrowHidden').checked;
+    visualSettings.specificationsTitle=$('#configSpecificationsTitle').value.trim()||visualDefaults.specificationsTitle;
+    visualSettings.page=$('#configPageColor').value||visualDefaults.page;
+    applyVisualSettings(); applyFooterSloganSetting(); render(); persistVisualSettings();
+  };
+  configPanel.querySelectorAll('#configMenuTitle,#configMenuTitleHidden,#configMenuEyebrow,#configMenuEyebrowHidden,#configFooterSloganHidden,#configFooterAddressEnabled,#configFooterPhoneEnabled,#configHeroEyebrowHidden,#configSpecificationsTitle,#configPageColor').forEach(input=>input.addEventListener(input.type==='checkbox'||input.type==='color'?'change':'input',updateConfigPreview));
+  $('#configForm').addEventListener('submit',()=>{visualSettings.footerSloganHidden=$('#configFooterSloganHidden').checked;visualSettings.heroEyebrowHidden=$('#configHeroEyebrowHidden').checked;});
+  $('#configForm').addEventListener('submit',async event=>{event.preventDefault();visualSettings.menuTitle=$('#configMenuTitle').value.trim()||visualDefaults.menuTitle;visualSettings.menuTitleHidden=$('#configMenuTitleHidden').checked;visualSettings.menuEyebrow=$('#configMenuEyebrow').value.trim()||visualDefaults.menuEyebrow;visualSettings.menuEyebrowHidden=$('#configMenuEyebrowHidden').checked;visualSettings.specificationsTitle=$('#configSpecificationsTitle').value.trim()||visualDefaults.specificationsTitle;visualSettings.page=$('#configPageColor').value||visualDefaults.page;hideInstallPrompt=$('#configHideInstallPrompt').checked;localStorage.setItem('assisHideInstallPrompt',JSON.stringify(hideInstallPrompt));installPrompt.hidden=hideInstallPrompt||isInstalledApp;const heroFile=$('#editHeroImage').files[0],backgroundFile=$('#visualBackgroundImage').files[0];try{if(backgroundFile){if(backgroundFile.size>8*1024*1024){toast('A imagem deve ter até 8 MB.');return;}visualSettings.backgroundImage=await compactImage(backgroundFile);}if(heroFile){if(heroFile.size>8*1024*1024){toast('A imagem deve ter até 8 MB.');return;}business={...business,heroImage:await compactImage(heroFile),heroPosition:Number($('#heroPosition').value)};visualSettings.backgroundImage=business.heroImage;localStorage.setItem('saborNordesteBusiness',JSON.stringify(business));await syncToSheet({action:'saveBusiness',business});}localStorage.setItem('assisVisualSettings',JSON.stringify(visualSettings));applyVisualSettings();applyFooterSloganSetting();fillVisualForm();render();toast('Configurações salvas!');}catch(error){console.error('Não foi possível salvar as configurações:',error);toast('Não foi possível salvar. Escolha uma imagem menor.');}});
+  document.querySelectorAll('#panel-visual input[type="color"]').forEach(input=>input.addEventListener('input',()=>{input.style.backgroundColor=input.value;}));
+  $('#panel-visual').querySelectorAll('input[type="color"],input[type="range"],select').forEach(input=>input.addEventListener('input',()=>{
+    const keys={visualPageColor:'page',visualHeroText:'heroText',visualSectionText:'sectionText',visualProductText:'productText',visualFooterText:'footerText',visualButtonColor:'button',visualBackgroundOpacity:'opacity',visualHeadingFont:'headingFont',visualBodyFont:'bodyFont',visualProductFont:'productFont'};
+    const key=keys[input.id]; if(!key)return;
+    visualSettings[key]=key==='opacity'?Number(input.value):input.value;
+    if(input.type==='color')input.style.backgroundColor=input.value;
+    $('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;
+    updateVisualPreview(); persistVisualSettings();
+  }));
+  applyVisualSettings();applyFooterSloganSetting();fillVisualForm();
+  $('#visualCartEnabled').addEventListener('change',event=>{visualSettings.cartEnabled=event.target.checked;persistVisualSettings(true);applyVisualSettings();});
+  $('#visualBackgroundOpacity').addEventListener('input',event=>{visualSettings.opacity=Number(event.target.value);$('#visualOpacityValue').textContent=`${visualSettings.opacity}%`;updateVisualPreview();persistVisualSettings();});
+  $('#resetVisual').addEventListener('click',()=>queueMicrotask(fillVisualForm));
+  $('#visualBackgroundImage').addEventListener('change',async event=>{const file=event.target.files[0];if(!file)return;try{if(file.size>8*1024*1024){toast('A imagem deve ter até 8 MB.');event.target.value='';return;}visualSettings.backgroundImage=await compactImage(file);updateVisualPreview();}catch(error){console.error('Não foi possível carregar a imagem de fundo:',error);toast('Não foi possível carregar a imagem.');}});
+  $('#visualForm').addEventListener('submit',async event=>{event.preventDefault();try{visualSettings={...visualSettings,page:$('#visualPageColor').value,heroText:$('#visualHeroText').value,sectionText:$('#visualSectionText').value,productText:$('#visualProductText').value,footerText:$('#visualFooterText').value,button:$('#visualButtonColor').value,opacity:Number($('#visualBackgroundOpacity').value)};localStorage.setItem('assisVisualSettings',JSON.stringify(visualSettings));applyVisualSettings();render();fillVisualForm();toast('Aparência salva!');}catch(error){console.error('Não foi possível salvar a aparência:',error);toast('Não foi possível salvar.');}});
+  $('#removeVisualBackground').addEventListener('click',()=>{visualSettings.backgroundImage='';applyVisualSettings();localStorage.setItem('assisVisualSettings',JSON.stringify(visualSettings));fillVisualForm();toast('Imagem de fundo removida.');});
+  $('#resetVisual').addEventListener('click',()=>{visualSettings={...visualDefaults,backgroundImage:business.heroImage||''};applyVisualSettings();applyFooterSloganSetting();localStorage.setItem('assisVisualSettings',JSON.stringify(visualSettings));fillVisualForm();toast('Aparência original restaurada.');});
+  document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.tab==='config'){const password=window.prompt('Digite a senha para acessar Config.');if(password!==configPassword){if(password!==null)toast('Senha incorreta.');return;}}document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab===button));document.querySelectorAll('.admin-panel').forEach(panel=>panel.hidden=panel.id!==`panel-${button.dataset.tab}`);if(button.dataset.tab==='visual')fillVisualForm();if(button.dataset.tab==='config')fillConfigForm();if(button.dataset.tab==='identity'){ $('#editBusinessName').value=business.name;$('#editTagline').value=business.tagline;$('#editAddress').value=business.address||'';$('#editMapsUrl').value=business.mapsUrl||'';$('#editWhatsapp').value=business.whatsapp||'';$('#editDeliveryFee').value=business.deliveryFee??0;$('#editHeroImage').value='';$('#heroPosition').value=business.heroPosition??50;$('#heroPositionValue').textContent=`${$('#heroPosition').value}%`;$('#editOgImage').value=business.ogImage||defaultOgImage;applyOgPreview($('#editOgImage').value);}if(button.dataset.tab==='hours'){$('#editOpenTime').value=business.openTime||'';$('#editCloseTime').value=business.closeTime||'';renderSpecialHours();}}));
+  $('#editOgTitle').addEventListener('input', event => {
+    const value = event.target.value.trim();
+    $('#ogTitlePreview').textContent = value || business.name || 'Assis Serviços Digitais';
+  });
+  $('#editOgImage').addEventListener('input', event => {
+    const value = event.target.value.trim();
+    if (!value) { applyOgPreview(''); return; }
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:') applyOgPreview(url.href);
+    } catch (error) { /* Aguarda uma URL completa antes de atualizar a prévia. */ }
+  });
+  $('#ogImagePreview').addEventListener('error', () => {
+    $('#ogPreviewEmpty').hidden = false;
+    $('#ogPreviewEmpty').textContent = 'Não foi possível carregar esta imagem. Confira o endereço público.';
+    $('#ogImagePreview').hidden = true;
+  });
+  $('#ogImagePreview').addEventListener('load', () => {
+    $('#ogImagePreview').hidden = false;
+    $('#ogPreviewEmpty').hidden = true;
+  });
+  $('#dishForm').addEventListener('submit',async event=>{event.preventDefault();const id=$('#dishId').value;const existing=dishes.find(dish=>dish.id===id);const name=$('#dishName').value.trim();const ingredients=$('#dishIngredients').value.trim();if(existing&&(name!==existing.name||ingredients!==existing.ingredients)){const password=window.prompt('Digite a senha da área restrita para alterar o nome ou as especificações.');if(password===null)return;if(password!==ownerPassword){toast('Senha incorreta. O nome e as especificações não foram alterados.');return;}}let images=dishImages(existing||{}).filter((_,index)=>!removedDishPhotoIndexes.has(index));try{const files=selectedDishPhotos;if(files.length+images.length>5){toast(`Este produto aceita até 5 fotos. Já existem ${images.length}; remova algumas ou escolha menos fotos.`);return;}for(const file of files){if(file.size>8*1024*1024){toast('Cada foto deve ter até 8 MB.');return;}}if(files.length)images=[...images,...await Promise.all(files.map(compactImage))];}catch(error){console.error('Não foi possível carregar as fotos:',error);toast('Não foi possível carregar as fotos.');return;}const image=images[0]||PHOTO('photo-1547592180-85f173990554');const selectedCategory=$('#dishCategory').value;let affiliateUrl='';if(isAffiliateCategory(selectedCategory)){try{const parsed=new URL($('#dishAffiliateUrl').value.trim());if(!['http:','https:'].includes(parsed.protocol))throw new Error('URL inválida');affiliateUrl=parsed.href;}catch(error){toast('Informe um link de afiliado válido começando com http:// ou https://.');$('#dishAffiliateUrl').focus();return;}}const specialSchedule=selectedCategory==='Especial do dia'?{start:getSplitDateTime('dishSpecialStart'),end:getSplitDateTime('dishSpecialEnd')}:undefined;const dish={id:id||`dish-${Date.now()}`,name,category:selectedCategory,price:Number($('#dishPrice').value),description:$('#dishDescription').value.trim(),ingredients,image,images,affiliateUrl,outOfStock:Boolean(existing?.outOfStock),...(specialSchedule?{specialSchedule}:{})};if(existing)dishes=dishes.map(item=>item.id===id?dish:item);else dishes.push(dish);try{save();}catch(error){console.error('Não foi possível salvar a vitrine:',error);toast('Armazenamento cheio. Remova algumas fotos para continuar.');return;}resetDishForm();updateAffiliateField();render();renderAdmin();toast(existing?'Produto atualizado!':'Produto adicionado à vitrine!');});
+  customCategories.forEach(name=>{if(![...$('#dishCategory').options].some(option=>option.value===name))$('#dishCategory').add(new Option(name,name));});
+  const dishSchedule=document.createElement('div');dishSchedule.id='dishSpecialSchedule';dishSchedule.className='dish-special-schedule wide';dishSchedule.hidden=true;dishSchedule.innerHTML='<p>Defina quando este item ficará disponível na vitrine. Ao chegar ao fim programado, os botões para abrir e adicionar o item serão bloqueados.</p><fieldset class="schedule-point"><legend>Disponível a partir de</legend><label>Data<input id="dishSpecialStartDate" type="date" required></label><label>Hora<input id="dishSpecialStartTime" type="time" required></label></fieldset><fieldset class="schedule-point"><legend>Disponível até</legend><label>Data<input id="dishSpecialEndDate" type="date" required></label><label>Hora<input id="dishSpecialEndTime" type="time" required></label></fieldset>';$('#dishCategory').closest('label').after(dishSchedule);
+  $('#dishForm').addEventListener('submit',event=>{if($('#dishCategory').value!=='Especial do dia')return;const start=getSplitDateTime('dishSpecialStart'),end=getSplitDateTime('dishSpecialEnd');if(!start||!end||new Date(end)<=new Date(start)){event.preventDefault();event.stopImmediatePropagation();toast('Informe um período válido, com o fim depois do início.');return;}categorySchedules['Especial do dia']={start,end};localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));},true);
+  const categoryTools=document.createElement('div');categoryTools.className='category-tools';categoryTools.innerHTML='<form id="categoryForm"><label for="newCategory">Criar categoria</label><div><input id="newCategory" maxlength="30" placeholder="Ex.: Combos" required><button class="primary-button" type="submit">Adicionar</button></div><div id="categoryManager" class="category-manager"></div></form><section class="special-category-settings"><label for="scheduleCategory">Configurar período da categoria</label><select id="scheduleCategory"></select><div id="specialCategoryFields" hidden><p>Defina quando “Especial do dia” ficará visível na vitrine.</p><fieldset class="schedule-point"><legend>Início</legend><label>Data<input id="specialCategoryStartDate" type="date"></label><label>Hora<input id="specialCategoryStartTime" type="time"></label></fieldset><fieldset class="schedule-point"><legend>Fim</legend><label>Data<input id="specialCategoryEndDate" type="date"></label><label>Hora<input id="specialCategoryEndTime" type="time"></label></fieldset><button id="saveCategorySchedule" class="primary-button" type="button">Salvar período</button><button id="clearCategorySchedule" class="text-button" type="button">Remover período</button></div></section>';
+  configViews.hero.append(categoryTools);
+  const scheduleCategory=$('#scheduleCategory');
+  scheduleCategory.innerHTML=fixedCategories.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
+  function updateCategoryScheduleFields(){const active=scheduleCategory.value==='Especial do dia';$('#specialCategoryFields').hidden=!active;const schedule=categorySchedules[scheduleCategory.value]||{};setSplitDateTime('specialCategoryStart',schedule.start);setSplitDateTime('specialCategoryEnd',schedule.end);}
+  scheduleCategory.addEventListener('change',updateCategoryScheduleFields);
+  $('#saveCategorySchedule').addEventListener('click',()=>{const start=getSplitDateTime('specialCategoryStart');const end=getSplitDateTime('specialCategoryEnd');if(!start||!end){toast('Informe a data e a hora de início e fim.');return;}if(new Date(end)<=new Date(start)){toast('O fim precisa ser posterior ao início.');return;}categorySchedules['Especial do dia']={start,end};localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));render();toast('Período de Especial do dia salvo.');});
+  $('#clearCategorySchedule').addEventListener('click',()=>{delete categorySchedules['Especial do dia'];localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));updateCategoryScheduleFields();render();toast('Período removido; a categoria ficará sempre visível.');});
+  updateCategoryScheduleFields();
+  function renderCategoryManager(){categoryTools.querySelector('#categoryManager').innerHTML=customCategories.map(name=>fixedCategories.includes(name)?`<span class="managed-category">${esc(name)} <small>Fixo</small></span>`:`<span class="managed-category">${esc(name)} <button type="button" data-remove-category="${esc(name)}">×</button></span>`).join('');}
+  renderCategoryManager();
+  $('#categoryForm').addEventListener('submit',event=>{event.preventDefault();const input=$('#newCategory');const name=input.value.trim();if(!name)return;if(customCategories.some(item=>item.toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR'))){toast('Essa categoria já existe.');return;}customCategories.push(name);localStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));$('#dishCategory').add(new Option(name,name));renderCategoryManager();render();input.value='';toast('Categoria criada.');});
+  $('#categoryManager').addEventListener('click',event=>{const button=event.target.closest('[data-remove-category]');if(!button)return;const name=button.dataset.removeCategory;if(fixedCategories.includes(name)){toast('Essa categoria é fixa.');return;}const password=window.prompt(`Digite a senha da área restrita para remover a categoria “${name}”.`);if(password===null)return;if(password!==ownerPassword){toast('Senha incorreta. A categoria não foi removida.');return;}if(dishes.some(item=>item.category===name)){toast('Mova os produtos desta categoria antes de excluí-la.');return;}customCategories=customCategories.filter(item=>item!==name);localStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));$('#dishCategory').querySelector(`option[value="${CSS.escape(name)}"]`)?.remove();renderCategoryManager();render();toast('Categoria removida.');});
+  $('#cancelEdit').addEventListener('click',resetDishForm);
+  $('#adminList').addEventListener('click',event=>{const stock=event.target.closest('[data-stock]');const edit=event.target.closest('[data-edit]');const remove=event.target.closest('[data-delete]');if(stock){const dish=dishes.find(item=>item.id===stock.dataset.stock);if(!dish)return;const password=window.prompt(`Digite a senha da área restrita para ${dish.outOfStock?'marcar como disponível':'marcar como em falta'} “${dish.name}”.`);if(password===null)return;if(password!==ownerPassword){toast('Senha incorreta. O estoque não foi alterado.');return;}dish.outOfStock=!dish.outOfStock;try{save();render();renderAdmin();toast(dish.outOfStock?'Produto marcado como em falta.':'Produto marcado como disponível.');}catch(error){console.error('Não foi possível salvar o estoque:',error);toast('Não foi possível salvar a alteração.');}return;}if(edit)editDish(edit.dataset.edit);if(remove){const dish=dishes.find(item=>item.id===remove.dataset.delete);if(dish&&confirm(`Excluir “${dish.name}” do cardápio?`)){dishes=dishes.filter(item=>item.id!==dish.id);save();render();renderAdmin();toast('Produto removido.');}}});
+  $('#editBusinessName').required = false;
+  $('#editTagline').required = false;
+  $('#hoursForm').addEventListener('submit',async event=>{event.preventDefault();business.openTime=$('#editOpenTime').value;business.closeTime=$('#editCloseTime').value;try{localStorage.setItem('saborNordesteBusiness',JSON.stringify(business));renderBusinessHours();toast('Horário salvo!');await syncToSheet({action:'saveBusiness',business});}catch(error){console.error('Não foi possível salvar o horário:',error);toast('Não foi possível salvar o horário.');}});
+  $('#identityForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const whatsapp = $('#editWhatsapp').value.trim();
+    const digits = whatsapp.replace(/\D/g, '');
+    if (whatsapp && digits.length < 10) {
+      $('#editWhatsapp').setCustomValidity('Informe um número com DDD.');
+      $('#editWhatsapp').reportValidity();
+      return;
+    }
+    $('#editWhatsapp').setCustomValidity('');
+    const file = $('#editHeroImage').files[0];
+    try {
+      let newHeroImage = business.heroImage;
+      if (file) {
+        if (file.size > 8 * 1024 * 1024) {
+          toast('A imagem deve ter até 8 MB.');
+          return;
+        }
+        newHeroImage = await compactImage(file);
+      }
+      business = {
+        ...business,
+        name: $('#editBusinessName').value.trim(),
+        tagline: $('#editTagline').value.trim(),
+        address: $('#editAddress').value.trim(),
+        mapsUrl: $('#editMapsUrl').value.trim(),
+        ogImage: $('#editOgImage').value.trim() || defaultOgImage,
+        ogTitle: $('#editOgTitle').value.trim(),
+        whatsapp,
+        deliveryFee: Number($('#editDeliveryFee').value),
+        heroPosition: Number($('#heroPosition').value),
+        heroImage: newHeroImage
+      };
+      localStorage.setItem('saborNordesteBusiness', JSON.stringify(business));
+      applyOgPreview(business.ogImage);
+      render();
+      toast('Configurações salvas!');
+      await syncToSheet({ action: 'saveBusiness', business });
+    } catch (error) {
+      console.error('Não foi possível salvar as configurações:', error);
+      toast('Não foi possível salvar. Escolha uma imagem menor.');
+    }
+  });
+  $('#removeHeroImage').addEventListener('click', async () => {
+    business = { ...business, heroImage: '' };
+    visualSettings.backgroundImage='';
+    $('#editHeroImage').value = '';
+    try {
+      localStorage.setItem('saborNordesteBusiness', JSON.stringify(business));
+      localStorage.setItem('assisVisualSettings',JSON.stringify(visualSettings));applyVisualSettings();
+      render();
+      toast('Imagem original restaurada.');
+      await syncToSheet({ action: 'saveBusiness', business });
+    } catch (error) {
+      console.error('Não foi possível restaurar a imagem:', error);
+    }
+  });
+  $('#passwordForm').addEventListener('submit',event=>{event.preventDefault();const error=$('#passwordError');error.textContent='';if($('#currentPassword').value!==ownerPassword){error.textContent='A senha atual não confere.';return;}if($('#newPassword').value!==$('#confirmPassword').value){error.textContent='As senhas novas não conferem.';return;}ownerPassword=$('#newPassword').value;localStorage.setItem('saborNordesteOwnerPassword',ownerPassword);event.target.reset();toast('Senha alterada com sucesso!');});
+  function renderCart(){const count=cart.reduce((sum,item)=>sum+item.quantity,0);$('#cartCount').textContent=count;$('#cartItems').innerHTML=cart.length?cart.map(item=>`<div class="cart-row"><div class="cart-row-copy"><b>${esc(item.name)}</b><small>${money(item.price)} cada</small></div><div class="quantity-control"><button type="button" data-cart-minus="${esc(item.id)}">−</button><span>${item.quantity}</span><button type="button" data-cart-plus="${esc(item.id)}">＋</button></div><strong>${money(item.price*item.quantity)}</strong></div>`).join(''):'<div class="cart-empty">Sua lista está vazia. Selecione produtos ou serviços da vitrine.</div>';const subtotal=cart.reduce((sum,item)=>sum+item.price*item.quantity,0);const isDelivery=$('#orderMode').value==='delivery';const hasDeliveryFee=business.deliveryFee!==null&&business.deliveryFee!==''&&Number.isFinite(Number(business.deliveryFee));const offersDelivery=!hasDeliveryFee||Number(business.deliveryFee)>0;$('#orderModeLabel').hidden=!offersDelivery;if(!offersDelivery)$('#orderMode').value='pickup';const fee=isDelivery&&hasDeliveryFee?Number(business.deliveryFee):0;const total=subtotal+fee;$('#deliveryRow').hidden=!isDelivery||!offersDelivery;$('#cartSubtotal').textContent=money(subtotal);$('#cartDelivery').textContent=hasDeliveryFee?money(fee):'A combinar';$('#cartTotal').textContent=money(total);const phone=String(business.whatsapp||'').replace(/\D/g,'');const checkout=$('#checkoutWhatsapp');checkout.hidden=cart.length===0||phone.length<10;$('#cartHint').textContent=cart.length&&!checkout.hidden?'Confira os itens, a modalidade e o total e envie sua solicitação pelo WhatsApp.':cart.length?'Cadastre o WhatsApp da loja nas configurações para receber solicitações.':'';if(!checkout.hidden){const number=phone.startsWith('55')?phone:`55${phone}`;const lines=cart.map(item=>`${item.quantity}x ${item.name} — ${money(item.price*item.quantity)}`).join('\n');const mode=isDelivery&&offersDelivery?'Receber no endereço':'Retirar na loja';checkout.href=`https://wa.me/${number}?text=${encodeURIComponent(`Olá! Gostaria de solicitar estes produtos/serviços (${mode}):\n${lines}\nSubtotal: ${money(subtotal)}\n${isDelivery&&offersDelivery?`Entrega: ${hasDeliveryFee?money(fee):'A combinar'}\n`:''}Total: ${money(total)}`)}`;}}
+  $('#orderMode').addEventListener('change',renderCart);
+  $('#checkoutWhatsapp').addEventListener('click',()=>{cart=[];renderCart();});
+  $('#addToCart').addEventListener('click',()=>{const dish=dishes.find(item=>item.id===selectedDishId);if(!dish)return;if(!isSpecialCategory(dish.category)&&!isBusinessOpen()){renderBusinessHours();toast('A solicitação fica disponível durante o horário de funcionamento.');return;}if(!isDishAvailable(dish)){render();$('#foodDialog').close();toast('Este Especial do dia está fora do período programado.');return;}const existing=cart.find(item=>item.id===dish.id);if(existing)existing.quantity++;else cart.push({id:dish.id,name:dish.name,price:Number(dish.price),quantity:1});renderCart();$('#foodDialog').close();toast(`${dish.name} adicionado à solicitação`);});
+  $('#cartLaunch').addEventListener('click',()=>{renderCart();$('#cartDialog').showModal();});
+  $('#cartItems').addEventListener('click',event=>{const plus=event.target.closest('[data-cart-plus]');const minus=event.target.closest('[data-cart-minus]');const id=plus?.dataset.cartPlus||minus?.dataset.cartMinus;if(!id)return;const item=cart.find(entry=>entry.id===id);if(!item)return;if(plus)item.quantity++;else if(item.quantity>1)item.quantity--;else cart=cart.filter(entry=>entry.id!==id);renderCart();});
+  render();
+  window.setInterval(()=>{renderBusinessHours();render();}, 1000);
+  void loadFromSheet();
+})();

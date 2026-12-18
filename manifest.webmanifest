@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Lanchonete Sabor do Nordeste",
+  "short_name": "Sabor do Nordeste",
+  "description": "Pizzas artesanais com sabor e tradição nordestina.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff8ed",
+  "theme_color": "#a83220",
+  "icons": [
+    { "src": "./icon.ico", "sizes": "16x16 32x32 48x48", "type": "image/x-icon", "purpose": "any maskable" }
+  ]
+}
