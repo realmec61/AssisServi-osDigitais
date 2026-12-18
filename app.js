@@ -302,7 +302,18 @@
     event.preventDefault();
     window.location.assign(order.href);
   });
-  function renderAdmin(){ $('#adminList').innerHTML=dishes.length?dishes.map(dish=>`<div class="admin-row"><img class="admin-thumb" src="${esc(dish.image)}" alt=""><div class="admin-row-copy"><b>${esc(dish.name)}</b><small>${money(dish.price)} · ${esc(dish.category)}${dish.outOfStock?' · Em falta':''}</small></div><div class="admin-actions"><button data-stock="${esc(dish.id)}">${dish.outOfStock?'Marcar disponível':'Marcar em falta'}</button><button data-edit="${esc(dish.id)}">Editar</button><button class="delete" data-delete="${esc(dish.id)}">Excluir</button></div></div>`).join(''):'<div class="empty-state">Sua vitrine está vazia. Cadastre o primeiro produto acima.</div>'; }
+  const adminSearchBox=document.createElement('div');
+  adminSearchBox.className='admin-search-box';
+  adminSearchBox.innerHTML='<h3>Produtos cadastrados</h3><label for="adminDishSearch">Buscar produto</label><input id="adminDishSearch" type="search" placeholder="Nome ou categoria" autocomplete="off"><small id="adminSearchCount" aria-live="polite"></small>';
+  $('#adminList').before(adminSearchBox);
+  const normalizeAdminSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
+  function renderAdmin(){
+    const query=normalizeAdminSearch($('#adminDishSearch').value);
+    const matches=dishes.filter(dish=>normalizeAdminSearch(`${dish.name} ${dish.category}`).includes(query));
+    $('#adminSearchCount').textContent=`${matches.length} de ${dishes.length} produtos`;
+    $('#adminList').innerHTML=matches.length?matches.map(dish=>`<div class="admin-row"><img class="admin-thumb" src="${esc(dish.image)}" alt=""><div class="admin-row-copy"><b>${esc(dish.name)}</b><small>${money(dish.price)} · ${esc(dish.category)}${dish.outOfStock?' · Em falta':''}</small></div><div class="admin-actions"><button data-stock="${esc(dish.id)}">${dish.outOfStock?'Marcar disponível':'Marcar em falta'}</button><button data-edit="${esc(dish.id)}">Editar</button><button class="delete" data-delete="${esc(dish.id)}">Excluir</button></div></div>`).join(''): `<div class="empty-state">${dishes.length?'Nenhum produto encontrado.':'Sua vitrine está vazia. Cadastre o primeiro produto acima.'}</div>`;
+  }
+  $('#adminDishSearch').addEventListener('input',renderAdmin);
   function openAdmin(){renderAdmin();$('#adminDialog').showModal();}
   const adminDialog = $('#adminDialog');
   const enhanceAdminVoiceFields = () => {
