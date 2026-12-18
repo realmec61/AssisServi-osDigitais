@@ -124,3 +124,4 @@ footer,footer p{color:var(--visual-footer-text,#765f50)}
   #adminList .admin-row-copy b{font-size:22px}
   #adminList .admin-actions button{min-height:42px}
 }
+#detailIngredients,#detailDescription{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
