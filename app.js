@@ -73,6 +73,7 @@
   let searchTerm = '';
   let cart = [];
   let selectedDishId = null;
+  let heroTransparencyPreview = null;
   let toastTimer;
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let speechRecognition = null;
@@ -182,6 +183,7 @@
     hero.classList.toggle('has-custom-image',Boolean(business.heroImage));
     hero.style.backgroundImage=business.heroImage?`url("${business.heroImage}")`:'';
     hero.style.backgroundPosition=`center ${Number(business.heroPosition??50)}%`;
+    hero.style.setProperty('--hero-transparency',String((heroTransparencyPreview??Math.min(100,Math.max(0,Number(business.heroTransparency)||0)))/100));
     $('#businessName').innerHTML=esc(business.name).replace(/\s+/, '<br><em>')+'</em>';
     $('.brand p').textContent=business.tagline;
     const address=$('#businessAddress');
@@ -441,6 +443,15 @@
   $('#specialHoursList').addEventListener('click',event=>{const button=event.target.closest('[data-remove-special]');if(!button)return;business.specialHours=(business.specialHours||[]).filter(item=>item.date!==button.dataset.removeSpecial);renderSpecialHours();});
   const heroPositionControl=document.createElement('label');heroPositionControl.className='hero-position-control';heroPositionControl.innerHTML='Posição vertical da imagem <span class="position-labels"><span>Para cima</span><span id="heroPositionValue">50%</span><span>Para baixo</span></span><input id="heroPosition" type="range" min="0" max="100" value="50"><small>Ajuste o enquadramento da foto no topo.</small>';
   $('#editHeroImage').closest('label').after(heroPositionControl);
+  const heroTransparencyControl=document.createElement('label');
+  heroTransparencyControl.className='hero-position-control wide';
+  heroTransparencyControl.innerHTML='Transparência da imagem do topo <span class="position-labels"><span>0%</span><span id="heroTransparencyValue">0%</span><span>100%</span></span><input id="heroTransparency" type="range" min="0" max="100" value="0"><small>Quanto maior o valor, mais transparente fica a imagem.</small>';
+  heroPositionControl.after(heroTransparencyControl);
+  $('#heroTransparency').addEventListener('input',event=>{
+    $('#heroTransparencyValue').textContent=`${event.target.value}%`;
+    heroTransparencyPreview=Number(event.target.value);
+    $('.hero').style.setProperty('--hero-transparency',String(Number(event.target.value)/100));
+  });
   const apiUrlLabel=document.createElement('label');apiUrlLabel.innerHTML='URL da planilha online<input id="editApiUrl" type="password" autocomplete="off" readonly placeholder="••••••••••••••••"><small>A URL fica protegida. Para visualizar ou alterar, confirme a senha da área restrita.</small><button id="unlockApiUrl" class="text-button" type="button">Desproteger URL</button>';
   $('#identityForm').querySelector('.primary-button').before(apiUrlLabel);
   const mapsLabel=document.createElement('label');mapsLabel.innerHTML='Link da localização no Google Maps<input id="editMapsUrl" type="url" maxlength="500" inputmode="url" autocomplete="url" placeholder="https://maps.google.com/..." pattern="https://.*"><small>Cole o link de compartilhamento do Google Maps. Ele aparecerá no rodapé da página inicial.</small>';
@@ -520,6 +531,14 @@
   configFormGrid.querySelectorAll('label').forEach(label=>{
     const control=label.querySelector('input,select,textarea');
     configViews[fieldView[control?.id]||'brand'].append(label);
+  });
+  heroPositionLabel.after(heroTransparencyControl);
+  $('.admin-tabs [data-tab="config"]').addEventListener('click',()=>{
+    const value=Math.min(100,Math.max(0,Number(business.heroTransparency)||0));
+    heroTransparencyPreview=null;
+    $('#heroTransparency').value=String(value);
+    $('#heroTransparencyValue').textContent=`${value}%`;
+    $('.hero').style.setProperty('--hero-transparency',String(value/100));
   });
   configViews.hero.append($('#removeHeroImage'));
   configViews.hero.append($('#removeVisualBackground'));
@@ -667,8 +686,10 @@
         whatsapp,
         deliveryFee: Number($('#editDeliveryFee').value),
         heroPosition: Number($('#heroPosition').value),
+        heroTransparency: Number($('#heroTransparency').value),
         heroImage: newHeroImage
       };
+      heroTransparencyPreview=null;
       localStorage.setItem('saborNordesteBusiness', JSON.stringify(business));
       applyOgPreview(business.ogImage);
       render();
