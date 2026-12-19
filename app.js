@@ -741,6 +741,25 @@
   $('#dishForm').addEventListener('submit',event=>{if($('#dishCategory').value!=='Especial do dia')return;const start=getSplitDateTime('dishSpecialStart'),end=getSplitDateTime('dishSpecialEnd');if(!start||!end||new Date(end)<=new Date(start)){event.preventDefault();event.stopImmediatePropagation();toast('Informe um período válido, com o fim depois do início.');return;}categorySchedules['Especial do dia']={start,end};localStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));},true);
   const categoryTools=document.createElement('div');categoryTools.className='category-tools';categoryTools.innerHTML='<form id="categoryForm"><label for="newCategory">Criar categoria</label><div><input id="newCategory" maxlength="30" placeholder="Ex.: Combos" required><button class="primary-button" type="submit">Adicionar</button></div><div id="categoryManager" class="category-manager"></div></form><section class="special-category-settings"><label for="scheduleCategory">Configurar período da categoria</label><select id="scheduleCategory"></select><div id="specialCategoryFields" hidden><p>Defina quando “Especial do dia” ficará visível na vitrine.</p><fieldset class="schedule-point"><legend>Início</legend><label>Data<input id="specialCategoryStartDate" type="date"></label><label>Hora<input id="specialCategoryStartTime" type="time"></label></fieldset><fieldset class="schedule-point"><legend>Fim</legend><label>Data<input id="specialCategoryEndDate" type="date"></label><label>Hora<input id="specialCategoryEndTime" type="time"></label></fieldset><button id="saveCategorySchedule" class="primary-button" type="button">Salvar período</button><button id="clearCategorySchedule" class="text-button" type="button">Remover período</button></div></section>';
   configViews.more.append(categoryTools);
+  const platformReset=document.createElement('section');
+  platformReset.className='platform-reset';
+  platformReset.innerHTML='<h3>Zerar plataforma</h3><p>Apaga todos os produtos e serviços cadastrados na vitrine. As demais configurações serão mantidas.</p><button id="resetPlatform" class="danger-button" type="button">Zerar produtos cadastrados</button>';
+  configViews.more.append(platformReset);
+  $('#resetPlatform').addEventListener('click',async()=>{
+    const password=await requestPassword('Digite sua senha para apagar todos os produtos cadastrados.');
+    if(password===null)return;
+    if(!window.confirm('Tem certeza que deseja apagar todos os produtos cadastrados? Esta ação não pode ser desfeita.'))return;
+    dishes=[];
+    try{
+      save();
+      render();
+      renderAdmin();
+      toast('Produtos cadastrados apagados.');
+    }catch(error){
+      console.error('Não foi possível zerar os produtos cadastrados:',error);
+      toast('Não foi possível apagar os produtos.');
+    }
+  });
   function isCategoryActionHidden(categoryName,action){
     return Boolean(visualSettings.categoryHiddenActions?.[normalizeCategory(categoryName)]?.[action]);
   }
