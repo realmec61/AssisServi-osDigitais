@@ -111,6 +111,41 @@ footer,footer p{color:var(--visual-footer-text,#765f50)}
 .primary-button{background-color:var(--visual-button,#a83220)}
 .category-chip.active,.category-chip:hover{border-color:var(--visual-button,#a83220)}
 .config-subtabs{display:flex;gap:7px;margin:0 0 14px;padding:4px;border:1px solid var(--line);border-radius:10px;background:#f5f6fa;overflow-x:auto}.config-subtab{flex:0 0 auto;min-height:38px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:600 12px var(--sans);white-space:nowrap;cursor:pointer}.config-subtab.active{background:#fff;color:var(--green);box-shadow:0 1px 4px #20243b18}.config-view[hidden]{display:none}
+.hero-settings-group{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 10px;background:var(--paper);min-width:0}
+.hero-settings-group h3{margin:0 0 10px;font:700 16px var(--serif);color:var(--green)}
+.hero-settings-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;align-items:start}
+.hero-settings-fields>label,.hero-settings-fields>div,.hero-settings-fields>button{grid-column:1/-1;min-width:0}
+.hero-settings-fields>label:has(input[type=color]){grid-column:auto}
+.hero-settings-fields>button{justify-self:start}
+.brand-appearance-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.category-action-settings{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.category-action-settings h3{font-size:14px;margin:0 0 5px;color:var(--green)}
+.category-action-settings p{font-size:11px;color:var(--muted);margin:0 0 8px}
+.category-action-toggles{display:grid;gap:6px}
+.category-action-toggles label{display:flex;align-items:center;gap:8px;margin:0;padding:5px 0;font-size:12px}
+.category-action-toggles input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green)}
+.hero-settings-fields .config-title-row{
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+  align-items:start;
+  min-width:0;
+}
+.hero-settings-fields .config-title-row>label{width:100%;max-width:none}
+.hero-settings-fields .config-title-row .config-inline-toggle{
+  width:auto;
+  justify-self:start;
+  margin:2px 0 10px;
+  padding:0;
+  font-size:11px;
+}
+.hero-settings-fields input[type=text]{
+  display:block;
+  width:100%;
+  min-width:0;
+  min-height:42px;
+  padding:10px 12px;
+  font-size:16px;
+}
 .special-category-settings{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff}.special-category-settings>label{display:block;margin-bottom:8px;color:var(--green);font-weight:700}.special-category-settings select{width:100%}.special-category-settings #specialCategoryFields{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:10px}.special-category-settings #specialCategoryFields[hidden]{display:none}.special-category-settings p,.special-category-settings #specialCategoryFields>label{grid-column:1/-1}.special-category-settings p{margin:0 0 8px;color:var(--muted);font-size:11px;line-height:1.5}.special-category-settings #specialCategoryFields .primary-button,.special-category-settings #specialCategoryFields .text-button{justify-self:start;margin-top:8px}.special-category-settings #specialCategoryFields .text-button{grid-column:1/-1}
 .schedule-point{min-width:0;margin:8px 0;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border:1px solid var(--line);border-radius:9px}.schedule-point legend{padding:0 5px;color:var(--green);font-weight:700;font-size:12px}.schedule-point label{min-width:0}.schedule-point input{width:100%;min-width:0}
 .categories{flex-wrap:wrap;overflow:visible;margin-bottom:17px;padding-bottom:0}
@@ -136,3 +171,4 @@ footer,footer p{color:var(--visual-footer-text,#765f50)}
   #adminList .admin-actions button{min-height:42px}
 }
 #detailIngredients,#detailDescription{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.config-title-row{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}.config-title-row>label{min-width:0}.config-title-row .config-inline-toggle{display:flex;align-items:center;gap:6px;max-width:150px;margin:12px 0;padding-bottom:10px;font-size:10px;line-height:1.35}.config-title-row .config-inline-toggle input{width:15px;min-width:15px;height:15px;margin:0;accent-color:var(--green)}@media(max-width:420px){.config-title-row{grid-template-columns:minmax(0,1fr) 112px;gap:7px}.config-title-row .config-inline-toggle{font-size:9px;max-width:112px}}
