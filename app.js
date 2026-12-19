@@ -167,8 +167,19 @@
       if (!response.ok) throw new Error(`Resposta HTTP ${response.status}`);
       const data = await response.json();
       let changed = false;
-      if (data.initialized !== false && Array.isArray(data.dishes)) { dishes = data.dishes; localStorage.setItem('saborNordesteDishes', JSON.stringify(dishes)); changed = true; }
-      if (data.initialized !== false && data.business && typeof data.business === 'object' && !Array.isArray(data.business)) { business = { ...business, ...data.business }; localStorage.setItem('saborNordesteBusiness', JSON.stringify(business)); if (business.visualSettings && typeof business.visualSettings === 'object') { visualSettings = { ...visualSettings, ...business.visualSettings }; localStorage.setItem('assisVisualSettings', JSON.stringify(visualSettings)); } if (typeof business.installAppName === 'string' && business.installAppName.trim()) { installAppName = business.installAppName.trim(); localStorage.setItem('assisInstallAppName', JSON.stringify(installAppName)); applyInstallAppName(); } changed = true; }
+      // Dados locais são a cópia mais recente neste aparelho. Uma resposta antiga
+      // da planilha não deve desfazer alterações que já foram salvas localmente.
+      if (data.initialized !== false && Array.isArray(data.dishes) && localStorage.getItem('saborNordesteDishes') === null) { dishes = data.dishes; localStorage.setItem('saborNordesteDishes', JSON.stringify(dishes)); changed = true; }
+      if (data.initialized !== false && data.business && typeof data.business === 'object' && !Array.isArray(data.business)) {
+        const hasLocalBusiness = localStorage.getItem('saborNordesteBusiness') !== null;
+        if (!hasLocalBusiness) {
+          business = { ...business, ...data.business };
+          localStorage.setItem('saborNordesteBusiness', JSON.stringify(business));
+          changed = true;
+        }
+        if (business.visualSettings && typeof business.visualSettings === 'object') { visualSettings = { ...visualSettings, ...business.visualSettings }; localStorage.setItem('assisVisualSettings', JSON.stringify(visualSettings)); }
+        if (typeof business.installAppName === 'string' && business.installAppName.trim()) { installAppName = business.installAppName.trim(); localStorage.setItem('assisInstallAppName', JSON.stringify(installAppName)); applyInstallAppName(); }
+      }
       if (changed) { render(); applyVisualSettings(); applyFooterSloganSetting(); }
     } catch (error) { console.error('Erro ao carregar dados da planilha:', error); }
   }
