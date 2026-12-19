@@ -108,3 +108,4 @@ footer .maps-link:hover{background:#f1f3e9}
 #panel-visual label:has(#visualHeadingFont),
 #panel-visual label:has(#visualBodyFont),
 #panel-visual label:has(#visualProductFont) { display: none !important; }
+.dish-save-notice{margin:12px 0 0;padding:11px 14px;border:1px solid #b8d5b4;border-radius:9px;background:#edf6eb;color:#275b32;font-size:13px;font-weight:700}.dish-save-notice[hidden]{display:none}
