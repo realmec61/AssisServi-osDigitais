@@ -288,10 +288,14 @@
     return null;
   }
   function renderWeeklyHours(){
-    $('#weeklyHours').innerHTML=weekOrder.map(day=>{
-      const h=business.weeklyHours?.[day] ?? {openTime:business.openTime,closeTime:business.closeTime};
-      return '<div class="weekly-hour-row" data-day="'+day+'"><strong>'+weekDays[day]+'</strong><label class="weekly-closed"><input type="checkbox" data-closed '+(h.closed?'checked':'')+'> Fechado</label><label>Abertura<input type="time" data-open value="'+esc(h.openTime||'')+'" '+(h.closed?'disabled':'required')+'></label><label>Fechamento<input type="time" data-close value="'+esc(h.closeTime||'')+'" '+(h.closed?'disabled':'required')+'></label></div>';
-    }).join('');
+    document.querySelectorAll('#weeklyHours [data-day]').forEach(row=>{
+      const hours=business.weeklyHours?.[row.dataset.day] ?? {openTime:business.openTime,closeTime:business.closeTime};
+      const closed=row.querySelector('[data-closed]');
+      closed.checked=Boolean(hours.closed);
+      const opening=row.querySelector('[data-open]'),closing=row.querySelector('[data-close]');
+      opening.value=hours.openTime||'';closing.value=hours.closeTime||'';
+      [opening,closing].forEach(input=>{input.disabled=closed.checked;input.required=!closed.checked;});
+    });
   }
   $('#weeklyHours').addEventListener('change',event=>{
     if(!event.target.matches('[data-closed]'))return;

@@ -117,3 +117,22 @@ footer .maps-link:hover{background:#f1f3e9}
 .weekly-hour-row .weekly-closed{display:flex;align-items:center;justify-content:flex-end;gap:6px}
 .weekly-hour-row .weekly-closed input{width:auto;margin:0}
 .weekly-hour-row input:disabled{opacity:.5}
+@media(max-width:600px){
+  .admin-dialog{
+    width:calc(100% - 20px);
+    max-height:calc(100vh - 24px);
+    max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  .admin-dialog>.dialog-body{max-height:none;overflow:visible}
+  #panel-hours:not([hidden]),#panel-hours #hoursForm,#weeklyHours{display:grid;min-width:0}
+  #weeklyHours .weekly-hour-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:12px;min-width:0}
+  #weeklyHours .weekly-hour-row label{min-width:0;margin:0}
+  #weeklyHours input[type=time]{display:block;width:100%;min-width:0;min-height:44px;padding:6px;font-size:16px}
+  #weeklyHours .weekly-closed{display:flex;align-items:center;gap:6px}
+  #weeklyHours .weekly-closed input{width:auto;min-height:0;margin:0}
+}
+@media(max-width:380px){
+  #weeklyHours .weekly-hour-row label:not(.weekly-closed){grid-column:1/-1}
+}
