@@ -1,0 +1,3 @@
+https://script.google.com/macros/s/AKfycbwuyYu58uYtpGmS1olPgc2xro124FHcs6wtS1RaMjLXTX5r11uO2Wxu93qUOiTIR8VEmg/exec
+
+coloca no painel do proprietario na aba identidade o campo para colocar o endereço do google maps que vai ficar aparecendo no rodape da pagina inicial com a localizaçao fixa
