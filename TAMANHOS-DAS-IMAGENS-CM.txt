@@ -1,0 +1,18 @@
+TAMANHOS RECOMENDADOS DAS IMAGENS
+
+Medidas em centímetros, considerando 96 DPI.
+
+Vitrine de produtos
+21,2 × 15,9 cm
+Equivalente a 800 × 600 pixels.
+
+Capa de compartilhamento no WhatsApp
+31,8 × 16,7 cm
+Equivalente a 1200 × 630 pixels.
+
+Imagem do topo do site
+31,8 × 21,2 cm
+Equivalente a 1200 × 800 pixels.
+
+Em imagens digitais, o tamanho em centímetros depende do DPI.
+Para manter a resolução ao criar a imagem, prefira configurar os pixels indicados.

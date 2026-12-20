@@ -1,0 +1,64 @@
+// Cole este arquivo em um projeto Apps Script criado na conta Google adicional.
+const WORKER_KEY = 'DRIVE_WORKER_KEY';
+const WORKER_FOLDER = 'DRIVE_WORKER_FOLDER';
+
+function initializeDriveWorker() {
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    if (!props.getProperty(WORKER_KEY)) props.setProperty(WORKER_KEY, Utilities.getUuid() + Utilities.getUuid());
+    if (!props.getProperty(WORKER_FOLDER)) props.setProperty(WORKER_FOLDER, DriveApp.createFolder('Fotos do catalogo').getId());
+    console.log('Chave de conexao: ' + props.getProperty(WORKER_KEY));
+  } finally { lock.releaseLock(); }
+}
+
+function workerJson(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function workerFolder() {
+  const id = PropertiesService.getScriptProperties().getProperty(WORKER_FOLDER);
+  if (!id) throw new Error('Inicialize esta conta.');
+  return DriveApp.getFolderById(id);
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents);
+    const key = PropertiesService.getScriptProperties().getProperty(WORKER_KEY);
+    if (!key || body.key !== key) return workerJson({ ok: false, error: 'Conexao nao autorizada.' });
+    if (body.action === 'info') {
+      return workerJson({ ok: true, limit: DriveApp.getStorageLimit(), used: DriveApp.getStorageUsed() });
+    }
+    if (body.action === 'get') {
+      if (!/^[A-Za-z0-9_-]+$/.test(body.fileId || '')) throw new Error('Foto invalida.');
+      const file = DriveApp.getFileById(body.fileId);
+      const parents = file.getParents();
+      const folderId = workerFolder().getId();
+      let found = false;
+      while (parents.hasNext()) if (parents.next().getId() === folderId) found = true;
+      if (!found || !file.getMimeType().startsWith('image/')) throw new Error('Foto indisponivel.');
+      const blob = file.getBlob();
+      return workerJson({ ok: true, data: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) });
+    }
+    if (body.action === 'put') {
+      const match = String(body.data || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match || match[2].length > 2800000) throw new Error('Imagem invalida ou muito grande.');
+      const bytes = Utilities.base64Decode(match[2]);
+      const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes);
+      const name = digest.map(byte => ('0' + (byte & 255).toString(16)).slice(-2)).join('');
+      const lock = LockService.getScriptLock();
+      lock.waitLock(30000);
+      try {
+        const folder = workerFolder();
+        const existing = folder.getFilesByName(name);
+        const file = existing.hasNext() ? existing.next() : folder.createFile(Utilities.newBlob(bytes, match[1], name));
+        return workerJson({ ok: true, fileId: file.getId() });
+      } finally { lock.releaseLock(); }
+    }
+    return workerJson({ ok: false, error: 'Acao desconhecida.' });
+  } catch (error) {
+    return workerJson({ ok: false, error: 'Falha no Drive adicional. Confira o espaco e a autorizacao.' });
+  }
+}

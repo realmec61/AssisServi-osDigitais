@@ -1,4 +1,192 @@
 const CHUNK_SIZE = 45000;
+const DRIVE_FOLDER_PROPERTY = 'CATALOG_DRIVE_FOLDER_ID';
+
+function jsonOutput(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function catalogDriveFolder(create) {
+  const properties = PropertiesService.getScriptProperties();
+  const id = properties.getProperty(DRIVE_FOLDER_PROPERTY);
+  if (id) return DriveApp.getFolderById(id);
+  if (!create) return null;
+  const folder = DriveApp.createFolder('Fotos do catalogo');
+  properties.setProperty(DRIVE_FOLDER_PROPERTY, folder.getId());
+  return folder;
+}
+
+// Execute uma vez no editor para autorizar o acesso ao Drive.
+function authorizeCatalogDrive() {
+  const folder = catalogDriveFolder(true);
+  return folder.getId();
+}
+
+function storeCatalogImage(value, folder, converted) {
+  if (typeof value !== 'string' || !value.startsWith('data:image/')) return value;
+  if (converted[value]) return converted[value];
+  const match = value.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw new Error('Formato de imagem nao suportado');
+  const bytes = Utilities.base64Decode(match[2]);
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes);
+  const name = digest.map(byte => ('0' + (byte & 255).toString(16)).slice(-2)).join('');
+  const existing = folder.getFilesByName(name);
+  const file = existing.hasNext() ? existing.next() : folder.createFile(Utilities.newBlob(bytes, match[1], name));
+  const ref = 'drive:' + file.getId();
+  converted[value] = ref;
+  return ref;
+}
+
+function storeCatalogImages(dishes) {
+  const converted = {};
+  let destinations;
+  function convert(value) {
+    if (typeof value !== 'string' || !value.startsWith('data:image/')) return value;
+    if (converted[value]) return converted[value];
+    if (!destinations) destinations = driveDestinationsForUpload();
+    for (const account of destinations) {
+      if (!account.available) continue;
+      const bytes = Math.ceil(value.length * 0.75);
+      if (account.remaining !== null && account.remaining < bytes + 10485760) continue;
+      try {
+        if (account.id === 'primary') {
+          converted[value] = storeCatalogImage(value, catalogDriveFolder(true), converted);
+        } else {
+          const result = driveWorkerCall(account, { action: 'put', data: value });
+          converted[value] = 'drive:' + account.id + ':' + result.fileId;
+        }
+        if (account.remaining !== null) account.remaining -= bytes;
+        return converted[value];
+      } catch (error) { account.available = false; }
+    }
+    throw new Error('Nenhuma conta Google Drive conectada tem espaco disponivel.');
+  }
+  return dishes.map(dish => ({
+    ...dish,
+    image: convert(dish.image),
+    ...(Array.isArray(dish.images) ? { images: dish.images.map(convert) } : {})
+  }));
+}
+
+function initializeDriveManager() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('DRIVE_MANAGER_KEY')) props.setProperty('DRIVE_MANAGER_KEY', Utilities.getUuid() + Utilities.getUuid());
+  console.log('Chave de gerenciamento: ' + props.getProperty('DRIVE_MANAGER_KEY'));
+}
+
+function driveRegistry() {
+  const raw = PropertiesService.getScriptProperties().getProperty('DRIVE_ACCOUNT_REGISTRY');
+  return raw ? JSON.parse(raw) : { accounts: [], preferred: 'primary', primaryEnabled: true };
+}
+
+function validDriveWorkerUrl(url) {
+  return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url || '');
+}
+
+function driveWorkerCall(account, body) {
+  if (!validDriveWorkerUrl(account.url) || !account.key) throw new Error('Conexao invalida.');
+  let result;
+  try {
+    const response = UrlFetchApp.fetch(account.url, {
+      method: 'post', contentType: 'text/plain;charset=utf-8',
+      payload: JSON.stringify({ ...body, key: account.key }), muteHttpExceptions: true
+    });
+    result = JSON.parse(response.getContentText());
+  } catch (error) { throw new Error('Conta adicional indisponivel.'); }
+  if (!result.ok) throw new Error(result.error || 'Conta adicional indisponivel.');
+  return result;
+}
+
+function driveCapacity(id, name, enabled, limit, used) {
+  const total = Number(limit), occupied = Number(used);
+  return {
+    id, name, enabled, available: true,
+    limit: Number.isFinite(total) && total > 0 ? total : null,
+    used: Number.isFinite(occupied) && occupied >= 0 ? occupied : 0,
+    remaining: Number.isFinite(total) && total > 0 ? Math.max(0, total - occupied) : null
+  };
+}
+
+function driveAccountList() {
+  const registry = driveRegistry();
+  let primary;
+  try { primary = driveCapacity('primary', 'Drive principal', registry.primaryEnabled !== false, DriveApp.getStorageLimit(), DriveApp.getStorageUsed()); }
+  catch (error) { primary = { id: 'primary', name: 'Drive principal', enabled: registry.primaryEnabled !== false, available: false, limit: null, used: null, remaining: null }; }
+  const accounts = [primary];
+  for (const account of registry.accounts) {
+    try {
+      const info = driveWorkerCall(account, { action: 'info' });
+      accounts.push(driveCapacity(account.id, account.name, account.enabled !== false, info.limit, info.used));
+    } catch (error) {
+      accounts.push({ id: account.id, name: account.name, enabled: account.enabled !== false, available: false, limit: null, used: null, remaining: null });
+    }
+  }
+  return { accounts, preferred: registry.preferred || 'primary' };
+}
+
+function driveDestinationsForUpload() {
+  const registry = driveRegistry();
+  const info = driveAccountList();
+  return info.accounts.filter(account => account.enabled && account.available)
+    .sort((a, b) => Number(b.id === info.preferred) - Number(a.id === info.preferred))
+    .map(account => ({ ...account, ...(registry.accounts.find(item => item.id === account.id) || {}) }));
+}
+
+function manageDriveAccount(payload) {
+  const props = PropertiesService.getScriptProperties();
+  const manager = props.getProperty('DRIVE_MANAGER_KEY');
+  if (!manager || payload.managerKey !== manager) throw new Error('Chave de gerenciamento invalida.');
+  const registry = driveRegistry();
+  if (payload.operation === 'add') {
+    const name = String(payload.name || '').trim().slice(0, 60);
+    const url = String(payload.url || '').trim();
+    const key = String(payload.workerKey || '').trim();
+    if (!name || !validDriveWorkerUrl(url) || !key) throw new Error('Informe nome, URL publicada e chave da conta.');
+    driveWorkerCall({ url, key }, { action: 'info' });
+    const existing = registry.accounts.find(account => account.url === url);
+    if (existing) { existing.name = name; existing.key = key; existing.enabled = true; }
+    else registry.accounts.push({ id: Utilities.getUuid(), name, url, key, enabled: true });
+  } else if (payload.operation === 'prefer') {
+    const id = String(payload.accountId || '');
+    const account = registry.accounts.find(item => item.id === id);
+    if (id !== 'primary' && !account) throw new Error('Conta nao encontrada.');
+    if (id === 'primary') registry.primaryEnabled = true; else account.enabled = true;
+    registry.preferred = id;
+  } else if (payload.operation === 'toggle') {
+    const id = String(payload.accountId || '');
+    if (id === 'primary') registry.primaryEnabled = registry.primaryEnabled === false;
+    else {
+      const account = registry.accounts.find(item => item.id === id);
+      if (!account) throw new Error('Conta nao encontrada.');
+      account.enabled = account.enabled === false;
+    }
+    if (registry.primaryEnabled === false && !registry.accounts.some(account => account.enabled !== false)) {
+      throw new Error('Mantenha pelo menos uma conta ativa para novos envios.');
+    }
+    if (registry.preferred === id) registry.preferred = 'primary';
+  } else throw new Error('Operacao desconhecida.');
+  props.setProperty('DRIVE_ACCOUNT_REGISTRY', JSON.stringify(registry));
+  return { ok: true };
+}
+
+function catalogImageResponse(id) {
+  if (typeof id === 'string' && id.includes(':')) {
+    const [accountId, fileId, extra] = id.split(':');
+    if (extra || !/^[A-Za-z0-9_-]+$/.test(fileId || '')) throw new Error('Identificador invalido');
+    const account = driveRegistry().accounts.find(item => item.id === accountId);
+    if (!account) throw new Error('Conta indisponivel');
+    return { data: driveWorkerCall(account, { action: 'get', fileId }).data };
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(id || '')) throw new Error('Identificador invalido');
+  const folder = catalogDriveFolder(false);
+  if (!folder) throw new Error('Pasta de fotos indisponivel');
+  const file = DriveApp.getFileById(id);
+  const parents = file.getParents();
+  let belongs = false;
+  while (parents.hasNext()) if (parents.next().getId() === folder.getId()) belongs = true;
+  if (!belongs || !file.getMimeType().startsWith('image/')) throw new Error('Foto indisponivel');
+  const blob = file.getBlob();
+  return { data: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
 
 function getOrCreateSheet(ss, name) {
   let sheet = ss.getSheetByName(name);
@@ -7,13 +195,15 @@ function getOrCreateSheet(ss, name) {
 }
 
 function writeChunkedData(sheet, jsonString) {
-  sheet.clearContents();
-  if (!jsonString) return;
+  if (!jsonString) { sheet.clearContents(); return; }
   const rows = [];
   for (let i = 0; i < jsonString.length; i += CHUNK_SIZE) {
     rows.push([jsonString.slice(i, i + CHUNK_SIZE)]);
   }
+  const previousLastRow = sheet.getLastRow();
+  if (rows.length > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), rows.length - sheet.getMaxRows());
   sheet.getRange(1, 1, rows.length, 1).setValues(rows);
+  if (previousLastRow > rows.length) sheet.getRange(rows.length + 1, 1, previousLastRow - rows.length, 1).clearContent();
 }
 
 function readChunkedData(sheet) {
@@ -24,6 +214,24 @@ function readChunkedData(sheet) {
 }
 
 function doGet(e) {
+  const params = (e && e.parameter) || {};
+  if (params.action === 'driveAccounts') {
+    try { return jsonOutput(driveAccountList()); }
+    catch (error) { return jsonOutput({ error: 'Nao foi possivel consultar as contas.' }); }
+  }
+  if (params.action === 'catalogImage') {
+    try { return jsonOutput(catalogImageResponse(params.fileId)); }
+    catch (error) { return jsonOutput({ error: 'Foto indisponivel' }); }
+  }
+  if (params.action === 'catalogStatus') {
+    const key = String(params.revision || '');
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(key)) return jsonOutput({ status: 'invalid' });
+    const status = CacheService.getScriptCache().get('catalog:' + key);
+    return jsonOutput(status ? JSON.parse(status) : { status: 'pending' });
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const dishSheet = getOrCreateSheet(ss, 'Pratos');
   const configSheet = getOrCreateSheet(ss, 'Configuracoes');
@@ -33,21 +241,26 @@ function doGet(e) {
 
   if (!dishRaw && !configRaw) {
     return ContentService.createTextOutput(
-      JSON.stringify({ initialized: false })
+      JSON.stringify({ initialized: false, imageStorage: 'drive-v1', driveAccounts: 'v1' })
     ).setMimeType(ContentService.MimeType.JSON);
   }
 
   return ContentService.createTextOutput(JSON.stringify({
     initialized: true,
+    imageStorage: 'drive-v1',    driveAccounts: 'v1',
     dishes: dishRaw ? JSON.parse(dishRaw) : null,
     business: configRaw ? JSON.parse(configRaw) : null
   })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.tryLock(10000);
+  let catalogRevision = '';
   try {
+    lock.waitLock(30000);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     // Lê tanto envio direto (postData) quanto formulário (parameter)
     const raw = (e && e.postData && e.postData.contents) 
@@ -60,10 +273,18 @@ function doPost(e) {
     }
 
     const payload = JSON.parse(raw);
+    if (/^[A-Za-z0-9_-]{1,100}$/.test(payload.revision || '')) catalogRevision = payload.revision;
+    if (payload.action === 'manageDriveAccount' && catalogRevision) {
+      manageDriveAccount(payload);
+      CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok' }), 21600);
+    }
 
     if (payload.action === 'saveDishes' && payload.dishes) {
-      writeChunkedData(getOrCreateSheet(ss, 'Pratos'), JSON.stringify(payload.dishes));
+      const storedDishes = storeCatalogImages(payload.dishes);
+      writeChunkedData(getOrCreateSheet(ss, 'Pratos'), JSON.stringify(storedDishes));
+      if (catalogRevision) CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok' }), 21600);
     }
+
 
     if (payload.action === 'saveBusiness' && payload.business) {
       writeChunkedData(getOrCreateSheet(ss, 'Configuracoes'), JSON.stringify(payload.business));
@@ -80,9 +301,10 @@ function doPost(e) {
     return ContentService.createTextOutput(JSON.stringify({ status: 'ok' }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
+    if (catalogRevision) CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'error', message: String(err.message || err).slice(0, 300) }), 21600);
     return ContentService.createTextOutput(JSON.stringify({ status: 'erro', message: err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
   } finally {
-    lock.releaseLock();
+    if (lock.hasLock()) lock.releaseLock();
   }
 }

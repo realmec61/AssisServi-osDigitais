@@ -1,0 +1,86 @@
+GUIA DE CONTAS GOOGLE DRIVE
+
+O sistema salva os dados dos produtos na Google Planilha e as fotos no Google Drive.
+Depois de conectar outras contas, novas fotos podem continuar sendo salvas nas contas ativas quando faltar espaço na conta preferida.
+As fotos antigas continuam na conta onde foram salvas.
+Não existe espaço infinito. Se todas as contas estiverem cheias ou indisponíveis, será preciso liberar espaço ou conectar outra conta.
+
+1. PREPARAR A CONTA PRINCIPAL
+
+1. Abra a planilha Google que seu sistema usa.
+2. Clique em Extensões e depois em Apps Script.
+3. Abra o arquivo script.txt deste projeto.
+4. Copie todo o conteúdo e cole no editor do Apps Script principal, substituindo o código anterior.
+5. Salve.
+6. Na lista de funções, selecione initializeDriveManager e clique em Executar.
+7. Autorize o acesso solicitado pelo Google.
+8. Abra o Registro de execução e guarde a chave de gerenciamento que aparece ali.
+9. Clique em Implantar, depois em Gerenciar implantações.
+10. Edite a implantação que o site já usa, escolha Nova versão e clique em Implantar.
+
+A chave de gerenciamento é da conta principal. Guarde-a para preencher o site.
+Não crie uma implantação diferente para substituir a URL principal sem atualizar a configuração do site.
+
+2. PREPARAR CADA CONTA ADICIONAL
+
+Repita estes passos para o Drive 2, Drive 3 e as demais contas.
+
+1. Entre na conta Google adicional.
+2. Abra https://script.google.com/ e crie um novo projeto.
+3. Abra o arquivo drive-conta-adicional.txt deste projeto.
+4. Copie todo o conteúdo e cole no editor da conta adicional.
+5. Salve.
+6. Selecione initializeDriveWorker e clique em Executar.
+7. Autorize o acesso ao Drive dessa conta.
+8. No Registro de execução, guarde a chave de conexão.
+9. Clique em Implantar e depois em Nova implantação.
+10. Escolha Aplicativo da Web.
+11. Em Executar como, escolha Eu.
+12. Em Quem pode acessar, escolha Qualquer pessoa.
+13. Clique em Implantar e autorize se o Google solicitar.
+14. Copie a URL do aplicativo da Web que termina em /exec.
+
+Use drive-conta-adicional.txt nas contas adicionais.
+Use script.txt somente na conta principal.
+A chave de conexão e a URL pertencem à mesma conta adicional.
+
+3. CONECTAR A CONTA NO SITE
+
+1. Abra o site atualizado.
+2. Entre em Área do dono.
+3. Abra Config e depois Contas Google Drive.
+4. Preencha Chave de gerenciamento com a chave da conta principal.
+5. Em Nome da conta adicional, escreva Drive 2.
+6. Em URL do aplicativo da Web, cole a URL /exec da conta adicional.
+7. Em Chave de conexão, cole a chave gerada por initializeDriveWorker nessa conta.
+8. Clique em Conectar conta Google Drive.
+9. Confira se a nova conta aparece como Ativa na lista.
+
+Para adicionar outra conta, repita as etapas com outro nome, outra URL e outra chave de conexão.
+Você pode limpar os campos da conta adicional depois de conectar.
+Não precisa apagar as contas já conectadas.
+
+4. ORGANIZAR AS CONTAS
+
+Usar primeiro define a conta preferida para novas fotos.
+Quando ela não tiver espaço suficiente, o sistema tenta as próximas contas ativas.
+Pausar novos envios impede novas fotos naquela conta.
+As fotos que já estão nela continuam sendo lidas.
+Não apague a pasta Fotos do catalogo nem os projetos Apps Script das contas usadas pelo catálogo.
+O site precisa dessas contas para exibir as fotos antigas.
+
+5. CONFERIR E RESOLVER PROBLEMAS
+
+Depois de cadastrar ou editar um produto, aguarde a confirmação de sincronização.
+A primeira migração de fotos antigas pode levar alguns minutos.
+Ao abrir a Área do dono, o sistema tenta migrar fotos antigas ainda incorporadas aos dados.
+Se uma sincronização ficou pendente, confira a conexão com a internet e abra novamente o site.
+O sistema tenta novamente ao carregar a página ou quando a internet volta.
+
+Se a conta aparecer como Indisponível, confira se o projeto da conta adicional foi publicado e se a URL /exec e a chave pertencem a ele.
+Se o formulário informar que o script principal está desatualizado, publique uma nova versão da implantação principal.
+Se faltar espaço em todas as contas, libere espaço ou conecte outra conta.
+O Google também aplica limites de uso ao Apps Script.
+
+As chaves são dados privados. Guarde-as em local seguro e não as envie em mensagens.
+Nunca coloque as chaves no código público do site.
