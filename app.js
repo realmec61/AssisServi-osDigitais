@@ -623,7 +623,7 @@
   function addDishPhotoFiles(input){const files=[...input.files];input.value='';if(!files.length)return;const existing=dishes.find(dish=>dish.id===$('#dishId').value);const current=existing?dishImages(existing):[];const remaining=current.filter((_,index)=>!removedDishPhotoIndexes.has(index)).length;if(files.length+selectedDishPhotos.length+remaining>5){toast(`Este produto aceita até 5 fotos. Você ainda pode adicionar ${Math.max(0,5-remaining-selectedDishPhotos.length)} foto(s).`);return;}selectedDishPhotos.push(...files);renderDishPhotoPreview();}
   $('#dishGalleryInput').addEventListener('change',event=>addDishPhotoFiles(event.target));
   $('#dishCameraInput').addEventListener('change',event=>addDishPhotoFiles(event.target));
-  function compactImage(file,maxSide=600,quality=0.7){
+  function compactImage(file,maxSide=600,quality=0.7,targetSize=null){
     return new Promise((resolve,reject)=>{
       const image=new Image(),url=URL.createObjectURL(file);
       let finished=false;
@@ -632,13 +632,23 @@
       image.onload=()=>{
         try{
           if(!image.naturalWidth||!image.naturalHeight)throw new Error("Imagem invalida");
-          const scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
           const canvas=document.createElement("canvas");
-          canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
-          canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
           const context=canvas.getContext("2d");
           if(!context)throw new Error("Canvas indisponivel");
-          context.drawImage(image,0,0,canvas.width,canvas.height);
+          if(targetSize){
+            canvas.width=targetSize.width;
+            canvas.height=targetSize.height;
+            const sourceWidth=Math.min(image.naturalWidth,image.naturalHeight*canvas.width/canvas.height);
+            const sourceHeight=Math.min(image.naturalHeight,image.naturalWidth*canvas.height/canvas.width);
+            context.fillStyle='#ffffff';
+            context.fillRect(0,0,canvas.width,canvas.height);
+            context.drawImage(image,(image.naturalWidth-sourceWidth)/2,(image.naturalHeight-sourceHeight)/2,sourceWidth,sourceHeight,0,0,canvas.width,canvas.height);
+          }else{
+            const scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
+            canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+            canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+            context.drawImage(image,0,0,canvas.width,canvas.height);
+          }
           const result=canvas.toDataURL("image/jpeg",quality);
           if(!result.startsWith("data:image/jpeg"))throw new Error("Falha ao converter imagem");
           canvas.width=canvas.height=0;
@@ -815,7 +825,7 @@
   configViews.integrations.append(legacyOgControls,shareLinkLabel);
   const coverUpload=document.createElement('div');
   coverUpload.className='cover-upload';
-  coverUpload.innerHTML='<label>Escolher capa do WhatsApp<input id="whatsappCoverFile" type="file" accept="image/*"></label><small>Recomendado: 1200 × 630 pixels. A capa será pública para quem tiver o link e ficará em Fotos do catalogo no Google Drive.</small><button type="button" class="text-button" id="saveWhatsAppCover">Salvar capa no Google Drive</button><p id="whatsappCoverStatus" role="status" aria-live="polite"></p><label id="coverLinkLabel" hidden>Link público da capa<input id="coverPublicLink" readonly></label><button type="button" class="text-button" id="copyCoverLink" hidden>Copiar link da capa</button><details><summary>Como atualizar a prévia do WhatsApp</summary><p>Depois do primeiro envio, copie o link da capa e coloque-o nas duas tags og:image e og:image:secure_url do index.html publicado. O WhatsApp pode manter a prévia antiga em cache. O Google Drive pode limitar a exibição da imagem para serviços externos.</p></details>';
+  coverUpload.innerHTML='<label>Escolher capa do WhatsApp<input id="whatsappCoverFile" type="file" accept="image/*"></label><small>A capa será recortada pelo centro e salva automaticamente em 1200 × 630 pixels. Ela será pública para quem tiver o link e ficará em Fotos do catalogo no Google Drive.</small><button type="button" class="text-button" id="saveWhatsAppCover">Salvar capa no Google Drive</button><p id="whatsappCoverStatus" role="status" aria-live="polite"></p><label id="coverLinkLabel" hidden>Link público da capa<input id="coverPublicLink" readonly></label><button type="button" class="text-button" id="copyCoverLink" hidden>Copiar link da capa</button><details><summary>Como atualizar a prévia do WhatsApp</summary><p>Depois do primeiro envio, copie o link da capa e coloque-o nas duas tags og:image e og:image:secure_url do index.html publicado. O WhatsApp pode manter a prévia antiga em cache. O Google Drive pode limitar a exibição da imagem para serviços externos.</p></details>';
   legacyOgControls.querySelector('h3').after(coverUpload);
   const coverFile=coverUpload.querySelector('#whatsappCoverFile');
   const coverButton=coverUpload.querySelector('#saveWhatsAppCover');
@@ -844,7 +854,7 @@
     try{
       const check=await fetch(API_URL,{cache:'no-store'});
       if(!check.ok || (await check.json()).whatsappCover!=='v1')throw new Error('Atualize e publique o script.txt no Apps Script primeiro.');
-      const image=await compactImage(file,1200,0.85);
+      const image=await compactImage(file,1200,0.85,{width:1200,height:630});
       const revision=Date.now()+'_'+Math.random().toString(36).slice(2);
       await fetch(API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveWhatsAppCover',revision,image})});
       let status;

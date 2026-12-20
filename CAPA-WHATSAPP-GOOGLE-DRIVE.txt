@@ -10,7 +10,8 @@ CAPA DO WHATSAPP PELO PAINEL CONFIG
 8. Aguarde a confirmação. A imagem fica em Fotos do catalogo, com o nome Capa WhatsApp.jpg.
 
 TAMANHO
-Recomendado 1200 x 630 pixels. O painel aceita imagens de até 20 MB e converte para JPEG.
+O painel aceita imagens de até 20 MB e salva em JPEG com 1200 x 630 pixels.
+Imagens com outra proporção são recortadas pelo centro. Prefira uma foto com o assunto principal no centro.
 Somente a capa enviada é compartilhada para quem tiver o link.
 
 PRÉVIA DO LINK NO WHATSAPP
