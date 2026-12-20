@@ -1,5 +1,36 @@
 const CHUNK_SIZE = 45000;
 const DRIVE_FOLDER_PROPERTY = 'CATALOG_DRIVE_FOLDER_ID';
+const WHATSAPP_COVER_PROPERTY = 'WHATSAPP_COVER_FILE_ID';
+
+function saveWhatsAppCover(data) {
+  const match = String(data || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (!match || match[1].length > 6000000) throw new Error('Imagem invalida ou muito grande.');
+  const bytes = Utilities.base64Decode(match[1]);
+  const properties = PropertiesService.getScriptProperties();
+  let id = properties.getProperty(WHATSAPP_COVER_PROPERTY);
+  let file;
+  if (id) {
+    file = DriveApp.getFileById(id);
+    const response = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(id) + '?uploadType=media', {
+      method: 'patch',
+      contentType: 'image/jpeg',
+      payload: bytes,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true
+    });
+    if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) {
+      throw new Error('Nao foi possivel atualizar a capa. Confira se a API Google Drive esta habilitada no projeto Apps Script.');
+    }
+  } else {
+    file = catalogDriveFolder(true).createFile(Utilities.newBlob(bytes, 'image/jpeg', 'Capa WhatsApp.jpg'));
+    id = file.getId();
+    properties.setProperty(WHATSAPP_COVER_PROPERTY, id);
+  }
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const resourceKey = file.getResourceKey();
+  return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w1200' +
+    (resourceKey ? '&resourcekey=' + encodeURIComponent(resourceKey) : '');
+}
 
 function jsonOutput(value) {
   return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
@@ -241,13 +272,14 @@ function doGet(e) {
 
   if (!dishRaw && !configRaw) {
     return ContentService.createTextOutput(
-      JSON.stringify({ initialized: false, imageStorage: 'drive-v1', driveAccounts: 'v1' })
+      JSON.stringify({ initialized: false, imageStorage: 'drive-v1', driveAccounts: 'v1', whatsappCover: 'v1' })
     ).setMimeType(ContentService.MimeType.JSON);
   }
 
   return ContentService.createTextOutput(JSON.stringify({
     initialized: true,
     imageStorage: 'drive-v1',    driveAccounts: 'v1',
+    whatsappCover: 'v1',
     dishes: dishRaw ? JSON.parse(dishRaw) : null,
     business: configRaw ? JSON.parse(configRaw) : null
   })).setMimeType(ContentService.MimeType.JSON);
@@ -274,6 +306,15 @@ function doPost(e) {
 
     const payload = JSON.parse(raw);
     if (/^[A-Za-z0-9_-]{1,100}$/.test(payload.revision || '')) catalogRevision = payload.revision;
+    if (payload.action === 'saveWhatsAppCover' && catalogRevision) {
+      const imageUrl = saveWhatsAppCover(payload.image);
+      const configSheet = getOrCreateSheet(ss, 'Configuracoes');
+      const current = readChunkedData(configSheet);
+      const config = current ? JSON.parse(current) : {};
+      config.ogImage = imageUrl;
+      writeChunkedData(configSheet, JSON.stringify(config));
+      CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok', imageUrl: imageUrl }), 21600);
+    }
     if (payload.action === 'manageDriveAccount' && catalogRevision) {
       manageDriveAccount(payload);
       CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok' }), 21600);

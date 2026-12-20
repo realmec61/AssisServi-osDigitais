@@ -623,7 +623,7 @@
   function addDishPhotoFiles(input){const files=[...input.files];input.value='';if(!files.length)return;const existing=dishes.find(dish=>dish.id===$('#dishId').value);const current=existing?dishImages(existing):[];const remaining=current.filter((_,index)=>!removedDishPhotoIndexes.has(index)).length;if(files.length+selectedDishPhotos.length+remaining>5){toast(`Este produto aceita até 5 fotos. Você ainda pode adicionar ${Math.max(0,5-remaining-selectedDishPhotos.length)} foto(s).`);return;}selectedDishPhotos.push(...files);renderDishPhotoPreview();}
   $('#dishGalleryInput').addEventListener('change',event=>addDishPhotoFiles(event.target));
   $('#dishCameraInput').addEventListener('change',event=>addDishPhotoFiles(event.target));
-  function compactImage(file){
+  function compactImage(file,maxSide=600,quality=0.7){
     return new Promise((resolve,reject)=>{
       const image=new Image(),url=URL.createObjectURL(file);
       let finished=false;
@@ -632,14 +632,14 @@
       image.onload=()=>{
         try{
           if(!image.naturalWidth||!image.naturalHeight)throw new Error("Imagem invalida");
-          const scale=Math.min(1,600/Math.max(image.naturalWidth,image.naturalHeight));
+          const scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
           const canvas=document.createElement("canvas");
           canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
           canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
           const context=canvas.getContext("2d");
           if(!context)throw new Error("Canvas indisponivel");
           context.drawImage(image,0,0,canvas.width,canvas.height);
-          const result=canvas.toDataURL("image/jpeg",0.7);
+          const result=canvas.toDataURL("image/jpeg",quality);
           if(!result.startsWith("data:image/jpeg"))throw new Error("Falha ao converter imagem");
           canvas.width=canvas.height=0;
           finish(null,result);
@@ -813,6 +813,59 @@
   configViews.hero.append($('#removeHeroImage'));
   configViews.hero.append($('#removeVisualBackground'));
   configViews.integrations.append(legacyOgControls,shareLinkLabel);
+  const coverUpload=document.createElement('div');
+  coverUpload.className='cover-upload';
+  coverUpload.innerHTML='<label>Escolher capa do WhatsApp<input id="whatsappCoverFile" type="file" accept="image/*"></label><small>Recomendado: 1200 × 630 pixels. A capa será pública para quem tiver o link e ficará em Fotos do catalogo no Google Drive.</small><button type="button" class="text-button" id="saveWhatsAppCover">Salvar capa no Google Drive</button><p id="whatsappCoverStatus" role="status" aria-live="polite"></p><label id="coverLinkLabel" hidden>Link público da capa<input id="coverPublicLink" readonly></label><button type="button" class="text-button" id="copyCoverLink" hidden>Copiar link da capa</button><details><summary>Como atualizar a prévia do WhatsApp</summary><p>Depois do primeiro envio, copie o link da capa e coloque-o nas duas tags og:image e og:image:secure_url do index.html publicado. O WhatsApp pode manter a prévia antiga em cache. O Google Drive pode limitar a exibição da imagem para serviços externos.</p></details>';
+  legacyOgControls.querySelector('h3').after(coverUpload);
+  const coverFile=coverUpload.querySelector('#whatsappCoverFile');
+  const coverButton=coverUpload.querySelector('#saveWhatsAppCover');
+  const coverStatus=coverUpload.querySelector('#whatsappCoverStatus');
+  const coverLink=coverUpload.querySelector('#coverPublicLink');
+  const copyCoverLink=coverUpload.querySelector('#copyCoverLink');
+  function showCoverLink(url){
+    coverLink.value=url;
+    coverUpload.querySelector('#coverLinkLabel').hidden=false;
+    copyCoverLink.hidden=false;
+  }
+  if(business.ogImage && business.ogImage.startsWith('https://drive.google.com/thumbnail?'))showCoverLink(business.ogImage);
+  copyCoverLink.addEventListener('click',async()=>{
+    try{
+      if(navigator.clipboard && window.isSecureContext)await navigator.clipboard.writeText(coverLink.value);
+      else{coverLink.focus();coverLink.select();if(!document.execCommand('copy'))throw new Error('Cópia indisponível');}
+      coverStatus.textContent='Link da capa copiado.';
+    }catch(error){coverLink.focus();coverLink.select();coverStatus.textContent='Copie o link selecionado.';}
+  });
+  coverButton.addEventListener('click',async()=>{
+    const file=coverFile.files[0];
+    if(!file){coverStatus.textContent='Escolha uma imagem primeiro.';return;}
+    if(file.size>20*1024*1024){coverStatus.textContent='Escolha uma imagem de até 20 MB.';return;}
+    coverButton.disabled=true;
+    coverStatus.textContent='Salvando a capa no Google Drive...';
+    try{
+      const check=await fetch(API_URL,{cache:'no-store'});
+      if(!check.ok || (await check.json()).whatsappCover!=='v1')throw new Error('Atualize e publique o script.txt no Apps Script primeiro.');
+      const image=await compactImage(file,1200,0.85);
+      const revision=Date.now()+'_'+Math.random().toString(36).slice(2);
+      await fetch(API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'saveWhatsAppCover',revision,image})});
+      let status;
+      for(let attempt=0;attempt<120;attempt++){
+        const response=await fetch(catalogEndpoint('catalogStatus',{revision}),{cache:'no-store'});
+        if(!response.ok)throw new Error('Não foi possível confirmar o envio.');
+        status=await response.json();
+        if(status.status==='ok'||status.status==='error'||status.status==='invalid')break;
+        await new Promise(resolve=>setTimeout(resolve,1500));
+      }
+      if(status?.status!=='ok'||!status.imageUrl)throw new Error(status?.message||'Não foi possível confirmar o envio.');
+      business.ogImage=status.imageUrl;
+      localStorage.setItem('saborNordesteBusiness',JSON.stringify(business));
+      $('#editOgImage').value=status.imageUrl;
+      applyOgPreview(status.imageUrl);
+      showCoverLink(status.imageUrl);
+      coverFile.value='';
+      coverStatus.textContent='Capa salva no Google Drive. Veja abaixo como atualizar a prévia do WhatsApp.';
+    }catch(error){coverStatus.textContent=error.message||'Não foi possível salvar a capa.';}
+    finally{coverButton.disabled=false;}
+  });
   const driveAccountsPanel=document.createElement('section');
   driveAccountsPanel.className='drive-accounts wide';
   driveAccountsPanel.innerHTML='<h3>Contas Google Drive</h3><p>As novas fotos usam a conta preferida. Quando ela fica sem espaço, o sistema tenta a próxima conta ativa. Fotos antigas continuam na conta original.</p><div id="driveAccountsList" aria-live="polite"></div><label>Chave de gerenciamento<input id="driveManagerKey" type="password" autocomplete="off"></label><label>Nome da conta adicional<input id="driveAccountName" maxlength="60" placeholder="Ex.: Drive 2"></label><label>URL do aplicativo da Web da conta adicional<input id="driveAccountUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec"></label><label>Chave de conexão da conta adicional<input id="driveWorkerKey" type="password" autocomplete="off"></label><button type="button" class="text-button" id="addDriveAccount">Conectar conta Google Drive</button><p id="driveAccountsNotice" role="status" aria-live="polite" hidden></p><details><summary>Como conectar outra conta</summary><ol><li>Na conta principal, atualize e publique o script.txt. Execute initializeDriveManager e copie a chave do registro.</li><li>Na conta adicional, crie um projeto Apps Script e cole o conteúdo de <a href="drive-conta-adicional.txt" target="_blank" rel="noopener">drive-conta-adicional.txt</a>.</li><li>Execute initializeDriveWorker e copie a chave do registro. Publique como aplicativo da Web executado como você.</li><li>Copie a URL publicada terminada em /exec. Preencha os campos acima e clique em Conectar conta Google Drive.</li></ol></details>';

@@ -1,0 +1,22 @@
+CAPA DO WHATSAPP PELO PAINEL CONFIG
+
+1. Abra o Apps Script principal da planilha.
+2. Substitua o código pelo conteúdo atualizado de script.txt.
+3. Salve e vá em Implantar > Gerenciar implantações.
+4. Edite a implantação existente, selecione Nova versão e implante.
+5. Publique também os arquivos atualizados do site.
+6. Abra a Área do dono > Config > Integrações.
+7. Em Prévia do link de divulgação, escolha a capa e clique em Salvar capa no Google Drive.
+8. Aguarde a confirmação. A imagem fica em Fotos do catalogo, com o nome Capa WhatsApp.jpg.
+
+TAMANHO
+Recomendado 1200 x 630 pixels. O painel aceita imagens de até 20 MB e converte para JPEG.
+Somente a capa enviada é compartilhada para quem tiver o link.
+
+PRÉVIA DO LINK NO WHATSAPP
+O site é publicado como HTML estático. Para o WhatsApp encontrar a capa, copie o link da capa no painel e coloque-o nas tags og:image e og:image:secure_url do index.html publicado. Publique a alteração no site. No HTML, escreva &amp; no lugar de & dentro dos atributos.
+O painel atualiza a mesma imagem no Drive nas próximas alterações, mantendo o endereço do arquivo.
+O WhatsApp pode guardar a prévia antiga por algum tempo. O Drive pode limitar a exibição de miniaturas em serviços externos, então a prévia pode não aparecer em todos os casos. Para uma prévia mais confiável, hospede a imagem diretamente no site.
+
+SE UMA SEGUNDA TROCA FALHAR
+O Apps Script usa a API Google Drive para atualizar o mesmo arquivo. Confira a disponibilidade da API Google Drive no projeto Google Cloud associado ao Apps Script. Se o Google pedir novas permissões, autorize o script principal e publique uma nova versão.
