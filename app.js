@@ -302,6 +302,41 @@
   let detailImages=[];let detailImageIndex=0;
   function dishImages(dish){return [...new Set([...(Array.isArray(dish.images)?dish.images:[]),dish.image].filter(Boolean))].slice(0,5);}
   const driveImageCache=new Map(),driveImagePending=new Set(),driveImageFailures=new Map(),driveImageQueue=[];
+  const drivePhotoPlaceholder='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><rect width="120" height="80" fill="#e8e4d9"/><path d="M35 55l17-19 11 12 9-10 14 17z" fill="#c6c0b3"/><circle cx="72" cy="27" r="6" fill="#c6c0b3"/></svg>');
+  let drivePhotoDb;
+  function openDrivePhotoDb(){
+    if(!drivePhotoDb)drivePhotoDb=new Promise(resolve=>{
+      try{
+        if(!window.indexedDB){resolve(null);return;}
+        const request=indexedDB.open('saborNordesteDrivePhotos',1);
+        request.onupgradeneeded=()=>request.result.createObjectStore('photos');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>resolve(null);
+        request.onblocked=()=>resolve(null);
+      }catch(error){resolve(null);}
+    });
+    return drivePhotoDb;
+  }
+  async function readDrivePhoto(id){
+    try{
+      const db=await openDrivePhotoDb();
+      if(!db)return null;
+      return await new Promise(resolve=>{
+        const request=db.transaction('photos','readonly').objectStore('photos').get(id);
+        request.onsuccess=()=>resolve(request.result||null);
+        request.onerror=()=>resolve(null);
+      });
+    }catch(error){return null;}
+  }
+  async function writeDrivePhoto(id,data){
+    try{
+      const db=await openDrivePhotoDb();
+      if(!db)return;
+      const tx=db.transaction('photos','readwrite');
+      tx.objectStore('photos').put(data,id);
+      tx.onerror=()=>{};
+    }catch(error){/* O navegador pode não permitir armazenamento local. */}
+  }
   let activeDriveImages=0;
   function catalogEndpoint(action,params={}){
     const url=new URL(API_URL);
@@ -310,15 +345,20 @@
     return url.href;
   }
   function pumpDriveImages(){
-    while(activeDriveImages<3&&driveImageQueue.length){
+    while(activeDriveImages<5&&driveImageQueue.length){
       const id=driveImageQueue.shift();
       activeDriveImages++;
-      fetch(catalogEndpoint('catalogImage',{fileId:id}),{cache:'no-store'})
-        .then(response=>{if(!response.ok)throw new Error('Falha ao carregar foto');return response.json();})
-        .then(result=>{
+      readDrivePhoto(id).then(async cached=>{
+          if(cached?.startsWith('data:image/'))return cached;
+          const response=await fetch(catalogEndpoint('catalogImage',{fileId:id}),{cache:'no-store'});
+          if(!response.ok)throw new Error('Falha ao carregar foto');
+          const result=await response.json();
           if(!result.data?.startsWith('data:image/'))throw new Error('Foto indisponível');
-          driveImageCache.set(id,result.data);
-          document.querySelectorAll('img[data-drive-id]').forEach(image=>{if(image.dataset.driveId===id)image.src=result.data;});
+          void writeDrivePhoto(id,result.data);
+          return result.data;
+        }).then(data=>{
+          driveImageCache.set(id,data);
+          document.querySelectorAll('img[data-drive-id]').forEach(image=>{if(image.dataset.driveId===id)image.src=data;});
         })
         .catch(error=>{console.error('Falha ao carregar foto do Drive:',error);driveImageFailures.set(id,Date.now());})
         .finally(()=>{activeDriveImages--;driveImagePending.delete(id);pumpDriveImages();});
@@ -328,19 +368,47 @@
     const match=typeof ref==='string'&&ref.match(/^drive:([A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?)$/);
     return match?match[1]:null;
   }
-  function dishImageSource(ref){
+  function dishImageSource(ref,load=true){
     const id=driveImageId(ref);
     if(!id)return ref||fallbackPhoto;
     if(driveImageCache.has(id))return driveImageCache.get(id);
-    if(!driveImagePending.has(id)&&(!driveImageFailures.has(id)||Date.now()-driveImageFailures.get(id)>30000)){
+    if(load&&!driveImagePending.has(id)&&(!driveImageFailures.has(id)||Date.now()-driveImageFailures.get(id)>30000)){
       driveImagePending.add(id);driveImageQueue.push(id);pumpDriveImages();
     }
-    return fallbackPhoto;
+    return drivePhotoPlaceholder;
   }
   function dishImageAttributes(ref){
     const id=driveImageId(ref);
-    return 'src="'+esc(dishImageSource(ref))+'"'+(id?' data-drive-id="'+id+'"':'');
+    return 'src="'+esc(dishImageSource(ref,false))+'"'+(id?' data-drive-id="'+id+'"':'');
   }
+  const drivePhotoObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{
+      if(!entry.isIntersecting)return;
+      const image=entry.target;
+      drivePhotoObserver.unobserve(image);
+      if(image.dataset.driveId)image.src=dishImageSource('drive:'+image.dataset.driveId);
+    });
+  },{rootMargin:'350px'}):null;
+  function watchDrivePhotos(node){
+    if(node.nodeType!==1)return;
+    const images=[...(node.matches('img[data-drive-id]')?[node]:[]),...node.querySelectorAll('img[data-drive-id]')];
+    images.forEach(image=>{
+      if(drivePhotoObserver)drivePhotoObserver.observe(image);
+      else image.src=dishImageSource('drive:'+image.dataset.driveId);
+    });
+  }
+  function stopWatchingDrivePhotos(node){
+    if(node.nodeType!==1||!drivePhotoObserver)return;
+    if(node.matches('img[data-drive-id]'))drivePhotoObserver.unobserve(node);
+    node.querySelectorAll('img[data-drive-id]').forEach(image=>drivePhotoObserver.unobserve(image));
+  }
+  const drivePhotoMutations=new MutationObserver(records=>{
+    records.forEach(record=>{
+      record.removedNodes.forEach(stopWatchingDrivePhotos);
+      record.addedNodes.forEach(watchDrivePhotos);
+    });
+  });
+  drivePhotoMutations.observe(document.body,{childList:true,subtree:true});
   function setDishImage(image,ref){
     const id=driveImageId(ref);
     if(id)image.dataset.driveId=id;else delete image.dataset.driveId;
@@ -832,6 +900,39 @@
   const coverStatus=coverUpload.querySelector('#whatsappCoverStatus');
   const coverLink=coverUpload.querySelector('#coverPublicLink');
   const copyCoverLink=coverUpload.querySelector('#copyCoverLink');
+  let coverPublication=null;
+  const publicationHelp=document.createElement('div');
+  publicationHelp.hidden=true;
+  publicationHelp.innerHTML='<p>Para publicar esta nova capa no WhatsApp, baixe os dois arquivos e envie-os ao repositório do GitHub Pages.</p><button type="button" class="text-button" id="downloadCoverPublication">Baixar capa para publicar</button><button type="button" class="text-button" id="downloadIndexPublication">Baixar index.html atualizado</button>';
+  coverUpload.append(publicationHelp);
+  function downloadCoverFile(href,name){
+    const link=document.createElement('a');
+    link.href=href;link.download=name;document.body.append(link);link.click();link.remove();
+  }
+  publicationHelp.querySelector('#downloadCoverPublication').addEventListener('click',()=>{
+    if(coverPublication)downloadCoverFile(coverPublication.image,coverPublication.name);
+  });
+  publicationHelp.querySelector('#downloadIndexPublication').addEventListener('click',async()=>{
+    if(!coverPublication)return;
+    try{
+      const response=await fetch(new URL('index.html',publicPageLink),{cache:'no-store'});
+      if(!response.ok)throw new Error('Não foi possível carregar o index.html.');
+      let html=await response.text();
+      const imageUrl=new URL(coverPublication.name,publicPageLink).href;
+      for(const property of ['og:image','og:image:secure_url']){
+        const pattern=new RegExp('<meta\\b[^>]*\\bproperty=["\x27]'+property+'["\x27][^>]*>','g');
+        let found=false;
+        html=html.replace(pattern,tag=>{
+          found=true;
+          return tag.replace(/content=["'][^"']*["']/, 'content="'+imageUrl.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'"');
+        });
+        if(!found)throw new Error('A tag da capa não foi encontrada no HTML.');
+      }
+      const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+      downloadCoverFile(url,'index.html');
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }catch(error){coverStatus.textContent=error.message||'Não foi possível preparar o arquivo.';}
+  });
   function showCoverLink(url){
     coverLink.value=url;
     coverUpload.querySelector('#coverLinkLabel').hidden=false;
@@ -871,8 +972,10 @@
       $('#editOgImage').value=status.imageUrl;
       applyOgPreview(status.imageUrl);
       showCoverLink(status.imageUrl);
+      coverPublication={image,name:'capa-compartilhamento-'+Date.now()+'.jpg'};
+      publicationHelp.hidden=false;
       coverFile.value='';
-      coverStatus.textContent='Capa salva no Google Drive. Veja abaixo como atualizar a prévia do WhatsApp.';
+      coverStatus.textContent='Capa salva no Google Drive. Você também pode baixar os arquivos para publicar a prévia do WhatsApp.';
     }catch(error){coverStatus.textContent=error.message||'Não foi possível salvar a capa.';}
     finally{coverButton.disabled=false;}
   });

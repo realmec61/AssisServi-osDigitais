@@ -15,11 +15,15 @@ Imagens com outra proporção são recortadas pelo centro. Prefira uma foto com 
 Somente a capa enviada é compartilhada para quem tiver o link.
 
 PRÉVIA DO LINK NO WHATSAPP
-O site é publicado como HTML estático. Para o WhatsApp encontrar a capa, copie o link da capa no painel e coloque-o nas tags og:image e og:image:secure_url do index.html publicado. Publique a alteração no site. No HTML, escreva &amp; no lugar de & dentro dos atributos.
-O index.html deste projeto já aponta para a capa atualmente salva no Drive. Publique esse arquivo no GitHub Pages para aplicar a mudança.
-O painel atualiza a mesma imagem no Drive nas próximas alterações, mantendo o endereço do arquivo.
-Se a prévia continuar antiga após publicar, aguarde a atualização do cache. Serviços de compartilhamento podem guardar imagens pelo endereço. Uma nova versão do endereço nas duas tags pode ajudar a atualizar a prévia.
-O WhatsApp pode guardar a prévia antiga por algum tempo. O Drive pode limitar a exibição de miniaturas em serviços externos, então a prévia pode não aparecer em todos os casos. Para uma prévia mais confiável, hospede a imagem diretamente no site.
+O index.html deste projeto aponta para capa-compartilhamento-v2.jpg.
+Publique os dois arquivos juntos no repositório do GitHub Pages.
+O Google Drive continua guardando a capa. O WhatsApp usa a cópia publicada no site para a prévia.
+
+Para trocar a capa novamente, salve a nova imagem em Config > Integrações.
+Use os botões Baixar capa para publicar e Baixar index.html atualizado.
+Envie a imagem baixada e substitua o index.html no GitHub. Publique as alterações.
+Publique também app.js e service-worker.js atualizados para ter esses botões.
+O WhatsApp pode guardar a prévia antiga por algum tempo após a publicação.
 
 SE UMA SEGUNDA TROCA FALHAR
 O Apps Script usa a API Google Drive para atualizar o mesmo arquivo. Confira a disponibilidade da API Google Drive no projeto Google Cloud associado ao Apps Script. Se o Google pedir novas permissões, autorize o script principal e publique uma nova versão.
